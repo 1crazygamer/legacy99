@@ -1,10 +1,11 @@
-import { cloneFullLeague, makeBenchPlayer, estimateSalary, makeDraftPick } from '../data/nbaRosters.js';
+import { SALARY_CAP, LUXURY_TAX, SECOND_APRON, cloneFullLeague, makeBenchPlayer, estimateSalary, makeDraftPick } from '../data/nbaRosters.js';
 import { DILEMMAS, fmt } from '../data/badges.js';
 import { COUNTRIES, getCountry, getFibaEventName, buildNationalTeam } from '../data/fiba.js';
 import {
   getPlayerOVR,
   getMyTeam,
   getTeamOVR,
+  getTeamPayroll,
   simulateDetailedBoxScore,
   fastSimAIGame,
   fastSimAIStats,
@@ -65,6 +66,8 @@ export function createInitialState(cfg) {
     staff: { coach: 1, analytics: 1, medical: 1 },
     tradesThisSeason: 0,
     duoWorkoutCooldown: 0,
+    realRostersSynced: true,
+    capRebalancedV42: true,
     history: [],
     news: [`${cfg.name} (${cfg.pos} • ${cfg.archetype}) drafted by the ${team.city} ${team.name} (#${cfg.jersey}).`],
     lastActive: Date.now()
@@ -269,9 +272,9 @@ export function enterAllStarWeekend(state, hooks) {
     state.fans += 35000;
     state.tp += 75;
     hooks.addNews(`${state.player.name} named ${userConf}ern Conference All-Star (${userStarter ? 'Starter' : 'Reserve'})!`);
-    hooks.toast(`🌟 ALL-STAR SELECTION! Named ${userConf} ${userStarter ? 'Starter' : 'Reserve'} (+35K fans, +75 TP)!`);
+    hooks.toast(`ALL-STAR SELECTION! Named ${userConf} ${userStarter ? 'Starter' : 'Reserve'} (+35K fans, +75 TP)`);
   } else {
-    hooks.toast(`⭐ Mid-Season All-Star Break at Game 45! East vs West rosters announced.`);
+    hooks.toast(`Mid-Season All-Star Break at Game 45 — East vs West rosters announced.`);
   }
 
   state.phase = 'allstar';
@@ -332,17 +335,17 @@ export function simAllStarGame(state, hooks) {
     state.fans += 60000;
     state.tp += 100;
     hooks.addNews(`${state.player.name} won ${state.seasonYear} All-Star Game MVP (${asg.mvpLine})!`);
-    hooks.toast(`✨ ALL-STAR MVP! ${asg.mvpLine} (+$150K, +60K fans, +100 TP)!`);
+    hooks.toast(`ALL-STAR MVP! ${asg.mvpLine} (+$150K, +60K fans, +100 TP)`);
   } else {
     hooks.addNews(`${winningSide.name} won the ${state.seasonYear} All-Star Game (${box.a.score}-${box.b.score}). MVP: ${asg.mvpName}.`);
-    hooks.toast(`⭐ All-Star Final: EAST ${box.a.score} - ${box.b.score} WEST (MVP: ${asg.mvpName})`);
+    hooks.toast(`All-Star Final: EAST ${box.a.score} – ${box.b.score} WEST (MVP: ${asg.mvpName})`);
   }
 }
 
 export function resumeFromAllStar(state, hooks) {
   state.allStarDone = true;
   state.phase = 'regular';
-  if (hooks.toast) hooks.toast('🏀 Second half of the regular season is underway (Game 46/82)!');
+  if (hooks.toast) hooks.toast('Second half of the regular season is underway (Game 46/82).');
 }
 
 // ================================================================
@@ -362,21 +365,45 @@ export function enterPostseason(state, hooks) {
     state.player.careerStats.mvps++;
     state.cash += 500000;
     state.fans += 120000;
-    awardsWon.push('🏆 NBA MVP');
+    awardsWon.push('NBA MVP');
   }
   if (userRank > 0 && userRank <= 15) {
     state.player.careerStats.allNba++;
-    awardsWon.push('🥇 All-NBA');
+    awardsWon.push('All-NBA');
   }
   if (state.allStar && state.allStar.userSelected) {
-    awardsWon.push('🌟 All-Star');
+    awardsWon.push('All-Star');
   }
   if (state.allStar && state.allStar.userWonMvp) {
-    awardsWon.push('✨ All-Star MVP');
+    awardsWon.push('All-Star MVP');
   }
-  if (state.seasonNum === 1 && ppg >= 13.5) {
-    state.player.careerStats.roty++;
-    awardsWon.push('🔥 ROTY');
+  if (state.seasonNum === 1) {
+    // True Rookie of the Year race: rank user against all league rookies (age <= 20)
+    const rookies = [];
+    state.league.forEach((t) => {
+      const winPct = t.w / Math.max(1, t.w + t.l);
+      t.roster.forEach((p) => {
+        if (p.age <= 20 && p.gp > 0) {
+          const rPpg = p.pts / p.gp;
+          const rRpg = p.reb / p.gp;
+          const rApg = p.ast / p.gp;
+          rookies.push({ isUser: false, score: rPpg + rRpg * 0.55 + rApg * 0.75 + winPct * 6 });
+        }
+      });
+    });
+    const mt = getMyTeam(state);
+    const uStats = state.player.seasonStats;
+    const uGp = Math.max(1, uStats.gp);
+    const uWinPct = mt.w / Math.max(1, mt.w + mt.l);
+    rookies.push({
+      isUser: true,
+      score: (uStats.pts / uGp) + (uStats.reb / uGp) * 0.55 + (uStats.ast / uGp) * 0.75 + uWinPct * 6
+    });
+    rookies.sort((a, b) => b.score - a.score);
+    if (rookies[0] && rookies[0].isUser) {
+      state.player.careerStats.roty++;
+      awardsWon.push('ROTY');
+    }
   }
 
   const mkConfPlayIn = (conf, standings) => ({
@@ -403,9 +430,9 @@ export function enterPostseason(state, hooks) {
   };
 
   if (mySeed <= 6) {
-    hooks.toast(`🏀 Playoff Spot Locked (#${mySeed} Seed)! Play-In Tournament decides Seeds 7–8.`);
+    hooks.toast(`Playoff Spot Locked (#${mySeed} Seed) — Play-In decides Seeds 7–8.`);
   } else if (mySeed <= 10) {
-    hooks.toast(`🔥 Play-In Tournament! Your ${myTeam.name} enter as the #${mySeed} Seed.`);
+    hooks.toast(`Play-In Tournament! ${myTeam.name} enter as the #${mySeed} Seed.`);
   } else {
     hooks.toast(`Missed Play-In (#${mySeed} Seed). Sim Play-In & Playoffs to reach Offseason & FIBA.`);
   }
@@ -514,11 +541,12 @@ export function enterPlayoffsFromPlayIn(state, hooks) {
     mvpName: pi.mvpName,
     awardsWon: pi.awardsWon,
     madePlayoffs,
-    mySeed: madePlayoffs ? playoffSeed : pi.mySeed
+    mySeed: madePlayoffs ? playoffSeed : pi.mySeed,
+    finalsTotals: {}
   };
 
   if (madePlayoffs) {
-    hooks.toast(`🏆 Playoffs Set! ${myTeam.name} enter Round 1 as the #${playoffSeed} Seed!`);
+    hooks.toast(`Playoffs Set! ${myTeam.name} enter Round 1 as the #${playoffSeed} Seed.`);
   } else {
     hooks.toast(`Playoffs Set! Eliminated after Play-In — sim forward to Offseason & FIBA.`);
   }
@@ -527,6 +555,7 @@ export function enterPlayoffsFromPlayIn(state, hooks) {
 export function simPlayoffStep(state, mode, hooks) {
   if (state.phase !== 'playoffs' || !state.playoffs) return;
   const rNames = ['R1', 'Conf Semis', 'Conf Finals', 'NBA Finals'];
+  if (!state.playoffs.finalsTotals) state.playoffs.finalsTotals = {};
 
   const playOneRoundGame = () => {
     state.playoffs.series.forEach((ser) => {
@@ -545,6 +574,22 @@ export function simPlayoffStep(state, mode, hooks) {
         });
         if (box.a.score > box.b.score) ser.wa++;
         else ser.wb++;
+
+        // Track actual Finals box scores for legitimate Finals MVP selection
+        if (state.playoffs.round === 3) {
+          const myBoxTeam = uSide === 'A' ? box.a : box.b;
+          myBoxTeam.lines.forEach((l) => {
+            const key = l.isUser ? 'USER' : l.id;
+            if (!state.playoffs.finalsTotals[key]) {
+              state.playoffs.finalsTotals[key] = { name: l.name, isUser: !!l.isUser, score: 0, pts: 0, gp: 0 };
+            }
+            const rec = state.playoffs.finalsTotals[key];
+            rec.gp++;
+            rec.pts += l.pts;
+            rec.score += l.pts + l.reb * 0.7 + l.ast * 0.9 + l.stl + l.blk;
+          });
+        }
+
         recordUserFromBox(state, box, hooks.addNews);
         advanceBrandPerGame(state, hooks.toast);
       } else {
@@ -570,15 +615,26 @@ export function simPlayoffStep(state, mode, hooks) {
 
       if (champId === state.player.teamId) {
         state.player.careerStats.rings++;
-        state.player.careerStats.fmvps++;
         state.cash += 1200000;
         state.fans += 350000;
-        userResult = 'NBA Champion 💍';
-        hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Championship!`);
-        hooks.toast(`💍 NBA CHAMPIONS! ${champTeam.city} ${champTeam.name} win the Finals!`);
+        userResult = 'NBA Champion';
+
+        // Determine actual Finals MVP from tracked Finals series box scores (not auto-awarded to user!)
+        const finalists = Object.values(state.playoffs.finalsTotals || {}).sort((a, b) => b.score - a.score);
+        const fmvp = finalists[0] || null;
+        if (fmvp && fmvp.isUser) {
+          state.player.careerStats.fmvps++;
+          state.playoffs.awardsWon.push('Finals MVP');
+          hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Finals! Finals MVP: ${state.player.name}.`);
+          hooks.toast(`NBA CHAMPIONS & FINALS MVP! ${champTeam.city} ${champTeam.name} win it all!`);
+        } else {
+          const fmvpName = fmvp ? fmvp.name : (champTeam.roster[0] ? champTeam.roster[0].name : 'Team Star');
+          hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Finals! Finals MVP: ${fmvpName}.`);
+          hooks.toast(`NBA CHAMPIONS! ${champTeam.city} ${champTeam.name} win the Finals (FMVP: ${fmvpName})`);
+        }
       } else {
         hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Finals.`);
-        hooks.toast(`🏆 ${champTeam.city} ${champTeam.name} win the ${state.seasonYear} Finals.`);
+        hooks.toast(`${champTeam.city} ${champTeam.name} win the ${state.seasonYear} Finals.`);
       }
       enterOffseason(state, userResult, `${champTeam.city} ${champTeam.name}`);
       return true;
@@ -619,26 +675,40 @@ export function simPlayoffStep(state, mode, hooks) {
 
 export function generateContractOffers(state) {
   const ovr = getPlayerOVR(state);
+  const age = state.player.age + 1;
   const myTeam = getMyTeam(state);
-  const baseAnnual = ovr >= 94 ? 56000000
-    : ovr >= 89 ? 46000000
-    : ovr >= 84 ? 33000000
-    : ovr >= 79 ? 20000000
-    : ovr >= 75 ? 11500000
-    : 5200000;
+  const baseAnnual = estimateSalary(ovr, Math.max(23, age));
 
-  const others = state.league.filter((t) => t.id !== myTeam.id).sort(() => Math.random() - 0.5).slice(0, 3);
-  return [myTeam, ...others].map((t, idx) => {
-    const mult = idx === 0 ? 1.06 : (0.92 + Math.random() * 0.18);
-    const years = ovr >= 84 ? 4 : (ovr >= 78 ? 3 : 2);
+  // Prioritize outside suitors that actually have Cap Space / Tax Room (prevents signing onto capped-out superteams)
+  const suitors = state.league
+    .filter((t) => t.id !== myTeam.id)
+    .map((t) => ({ team: t, payroll: getTeamPayroll(state, t) }))
+    .filter((x) => x.payroll + baseAnnual <= SECOND_APRON)
+    .sort((a, b) => (a.payroll - b.payroll) + (Math.random() * 25000000 - 12500000))
+    .slice(0, 3);
+
+  // Fallback if league is tight: pick 3 lowest-payroll teams
+  const pickedOthers = suitors.length >= 3
+    ? suitors
+    : state.league
+        .filter((t) => t.id !== myTeam.id)
+        .map((t) => ({ team: t, payroll: getTeamPayroll(state, t) }))
+        .sort((a, b) => a.payroll - b.payroll)
+        .slice(0, 3);
+
+  return [{ team: myTeam, payroll: getTeamPayroll(state, myTeam) }, ...pickedOthers].map(({ team: t, payroll }, idx) => {
+    const mult = idx === 0 ? 1.05 : (0.93 + Math.random() * 0.14);
+    const years = ovr >= 85 ? 4 : (ovr >= 78 ? 3 : 2);
     const annual = Math.round((baseAnnual * mult) / 100000) * 100000;
+    const capRoom = Math.max(0, SALARY_CAP - payroll);
     return {
       teamId: t.id,
       teamName: `${t.city} ${t.name}`,
       teamOvr: Math.round(getTeamOVR(state, t)),
       annual,
       years,
-      isIncumbent: idx === 0
+      isIncumbent: idx === 0,
+      capTag: idx === 0 ? 'Bird Rights' : (capRoom >= annual ? `Cap Space $${fmt(capRoom)}` : `Payroll $${fmt(payroll)}`)
     };
   });
 }
@@ -766,23 +836,23 @@ export function simFibaGame(state, simRest, hooks) {
     } else if (f.stage === 4) {
       f.stage = 5;
       if (!isBronze && won) {
-        f.medal = '🥇 GOLD MEDAL';
+        f.medal = 'GOLD MEDAL';
         state.player.careerStats.fibaGold++;
         state.player.careerStats.fibaMedals++;
         state.fans += 95000;
         state.tp += 160;
         if (f.ptsTot / Math.max(1, f.gp) >= 18) {
           state.player.careerStats.fibaMvp++;
-          f.medal = '🥇 GOLD MEDAL + FIBA MVP';
+          f.medal = 'GOLD MEDAL + FIBA MVP';
         }
         hooks.addNews(`${myTeam.fullName} won GOLD at the ${f.event}!`);
       } else if (!isBronze && !won) {
-        f.medal = '🥈 SILVER MEDAL';
+        f.medal = 'SILVER MEDAL';
         state.player.careerStats.fibaMedals++;
         state.fans += 45000;
         state.tp += 90;
       } else if (isBronze && won) {
-        f.medal = '🥉 BRONZE MEDAL';
+        f.medal = 'BRONZE MEDAL';
         state.player.careerStats.fibaMedals++;
         state.fans += 25000;
         state.tp += 60;
@@ -842,21 +912,24 @@ export function proceedToDraftAndFA(state) {
 
       if (round === 1) {
         if (idx < 3) {
-          p.ovr = 79 + Math.floor(Math.random() * 4); // 79-82
-          p.pot = Math.min(99, p.ovr + 10 + Math.floor(Math.random() * 7)); // 89-98
+          p.ovr = 77 + Math.floor(Math.random() * 4); // 77-80
+          const isGenerational = idx === 0 && Math.random() < 0.35;
+          p.pot = isGenerational
+            ? (94 + Math.floor(Math.random() * 4)) // 94-97 generational #1 pick
+            : Math.min(93, Math.max(85, p.ovr + 6 + Math.floor(Math.random() * 6))); // 85-93
         } else if (idx < 10) {
-          p.ovr = 75 + Math.floor(Math.random() * 5); // 75-79
-          p.pot = Math.min(96, p.ovr + 8 + Math.floor(Math.random() * 7)); // 83-94
+          p.ovr = 74 + Math.floor(Math.random() * 4); // 74-77
+          p.pot = Math.min(89, Math.max(81, p.ovr + 5 + Math.floor(Math.random() * 6))); // 81-89
         } else if (idx < 20) {
-          p.ovr = 73 + Math.floor(Math.random() * 4); // 73-76
-          p.pot = Math.min(91, p.ovr + 7 + Math.floor(Math.random() * 6)); // 80-89
-        } else {
           p.ovr = 71 + Math.floor(Math.random() * 4); // 71-74
-          p.pot = Math.min(88, p.ovr + 6 + Math.floor(Math.random() * 6)); // 77-86
+          p.pot = Math.min(84, Math.max(78, p.ovr + 4 + Math.floor(Math.random() * 5))); // 78-84
+        } else {
+          p.ovr = 70 + Math.floor(Math.random() * 3); // 70-72
+          p.pot = Math.min(81, Math.max(76, p.ovr + 4 + Math.floor(Math.random() * 4))); // 76-81
         }
       } else {
-        p.ovr = 69 + Math.floor(Math.random() * 4); // 69-72
-        p.pot = Math.min(85, Math.max(75, p.ovr + 5 + Math.floor(Math.random() * 6)));
+        p.ovr = 68 + Math.floor(Math.random() * 3); // 68-70
+        p.pot = Math.min(79, Math.max(74, p.ovr + 3 + Math.floor(Math.random() * 5))); // 74-79
       }
 
       p.salary = estimateSalary(p.ovr, 19);
@@ -889,17 +962,107 @@ export function acceptContractOffer(state, idx, hooks) {
   };
   state.offseason.signed = true;
   hooks.addNews(`${state.player.name} signed ${off.years}yr/$${fmt(off.annual)} with ${off.teamName}.`);
-  hooks.toast(`✍️ Signed with ${off.teamName}!`);
+  hooks.toast(`Signed with ${off.teamName}!`);
   return true;
+}
+
+/**
+ * Enforces realistic NBA Salary Cap & Second Apron ($215M) roster turnover during the offseason.
+ * Teams exceeding the Second Apron lose expendable high-salary free agents to under-cap clubs
+ * and fill open spots with minimum-salary veterans, preventing $300M+ superteam hoarding.
+ */
+function enforceLeagueSalaryCap(state, hooks, usedNames) {
+  const makeMinimumVet = (teamId, pos) => {
+    const p = makeBenchPlayer(teamId, pos, 5, usedNames);
+    p.age = 25 + Math.floor(Math.random() * 7);
+    p.ovr = 70 + Math.floor(Math.random() * 3); // 70-72 OVR vet min
+    p.pot = p.ovr;
+    p.salary = estimateSalary(p.ovr, p.age); // $2.8M
+    return p;
+  };
+
+  const teamsByPayroll = [...state.league].sort(
+    (a, b) => getTeamPayroll(state, b) - getTeamPayroll(state, a)
+  );
+
+  teamsByPayroll.forEach((team) => {
+    let guard = 0;
+    while (getTeamPayroll(state, team) > SECOND_APRON && guard < 8 && team.roster.length >= 10) {
+      guard++;
+      team.roster.sort((a, b) => b.ovr - a.ovr);
+
+      // Protect the team's #1 franchise star (unless the user is already the franchise #1 on this roster)
+      const userIsFranchiseAlpha =
+        team.id === state.player.teamId &&
+        getPlayerOVR(state) >= (team.roster[0] ? team.roster[0].ovr : 0);
+      const protectedId = (!userIsFranchiseAlpha && team.roster[0]) ? team.roster[0].id : null;
+
+      // Prefer shedding high-salary non-rookie veterans/secondary stars who walk in Free Agency
+      let candidates = team.roster
+        .filter((p) => p.id !== protectedId && p.age >= 23 && p.salary >= 9500000)
+        .sort((a, b) => (b.salary - a.salary) || (a.ovr - b.ovr));
+
+      if (candidates.length === 0) {
+        candidates = team.roster
+          .filter((p) => p.id !== protectedId && p.salary > 5000000)
+          .sort((a, b) => (b.salary - a.salary) || (a.ovr - b.ovr));
+      }
+      if (candidates.length === 0) break;
+
+      const departing = candidates[0];
+
+      // Find an under-cap / under-apron team that can absorb this free agent's contract
+      const destinations = state.league
+        .filter((t) => t.id !== team.id && getTeamPayroll(state, t) + departing.salary <= SECOND_APRON - 2500000)
+        .sort((a, b) => getTeamPayroll(state, a) - getTeamPayroll(state, b));
+
+      // Remove departing player from over-apron team and fill with vet minimum
+      team.roster = team.roster.filter((p) => p.id !== departing.id);
+      team.roster.push(makeMinimumVet(team.id, departing.pos));
+
+      if (destinations.length > 0) {
+        const dest = destinations[0];
+        dest.roster.push(departing);
+        // Keep destination at 13 players by waiving lowest-impact veteran depth (never waiving high-POT youth)
+        if (dest.roster.length > 13) {
+          dest.roster.sort((a, b) => {
+            const aKeep = a.ovr + (a.age <= 22 ? Math.max(4, (a.pot - a.ovr) * 0.6) : 0);
+            const bKeep = b.ovr + (b.age <= 22 ? Math.max(4, (b.pot - b.ovr) * 0.6) : 0);
+            return bKeep - aKeep;
+          });
+          dest.roster = dest.roster.slice(0, 13);
+        }
+        if (departing.ovr >= 83 && hooks && hooks.addNews) {
+          hooks.addNews(`Free Agency: ${departing.name} (${departing.ovr} OVR) left ${team.id} to sign with the ${dest.city} ${dest.name}.`);
+        }
+      } else if (departing.ovr >= 85 && hooks && hooks.addNews) {
+        // Fallback: sign with lowest-payroll club on a slight market discount if entire league is near the apron
+        const fallback = state.league
+          .filter((t) => t.id !== team.id)
+          .sort((a, b) => getTeamPayroll(state, a) - getTeamPayroll(state, b))[0];
+        if (fallback) {
+          const room = Math.max(5200000, SECOND_APRON - getTeamPayroll(state, fallback) - 2000000);
+          departing.salary = Math.min(departing.salary, Math.round(room / 100000) * 100000);
+          fallback.roster.push(departing);
+          if (fallback.roster.length > 13) {
+            fallback.roster.sort((a, b) => b.ovr - a.ovr);
+            fallback.roster = fallback.roster.slice(0, 13);
+          }
+          hooks.addNews(`Free Agency: ${departing.name} (${departing.ovr} OVR) left ${team.id} to sign with the ${fallback.city} ${fallback.name}.`);
+        }
+      }
+    }
+  });
+
+  state.league.forEach((t) => t.roster.sort((a, b) => b.ovr - a.ovr));
 }
 
 /**
  * NBA 2K-style Offseason Progression:
  * - Applies actual owned draft picks onto owning rosters
  * - Consumes current year's picks & issues fresh +3 year picks for all 30 teams
- * - Clear youth growth (ages 19-24) accelerated by Team Development Camps
- * - Steady prime plateau (ages 25-30)
- * - Gentler veteran twilight decline (ages 31+)
+ * - Realistic youth growth (ages 19-25), steady prime plateau (ages 26-30), gentle decline (ages 31+)
+ * - Enforces NBA Salary Cap & Second Apron ($215M) Free Agency roster movement
  */
 export function startNextSeason(state, hooks) {
   if (!state.offseason || !state.offseason.signed) {
@@ -919,12 +1082,19 @@ export function startNextSeason(state, hooks) {
     });
   }
 
-  // User aging + organic offseason growth for young player
+  // User aging + organic offseason growth for young prospects
   state.player.age++;
-  if (state.player.age <= 25) {
-    const keys = Object.keys(state.player.attrs);
-    const k = keys[Math.floor(Math.random() * keys.length)];
-    if (state.player.attrs[k] < 97) state.player.attrs[k]++;
+  const organicPicks = state.player.age <= 24 ? 1 : 0;
+  if (organicPicks > 0) {
+    const attrKeys = Object.keys(state.player.attrs).sort(() => Math.random() - 0.5);
+    let applied = 0;
+    for (const k of attrKeys) {
+      if (applied >= organicPicks) break;
+      if (state.player.attrs[k] < 96) {
+        state.player.attrs[k]++;
+        applied++;
+      }
+    }
   }
 
   const usedNames = new Set();
@@ -947,38 +1117,43 @@ export function startNextSeason(state, hooks) {
       p.duoWorkouts = 0;
       p.age++;
 
-      if (p.age <= 24) {
-        // Young development phase: clear upward trajectory toward POT
+      if (p.age <= 22) {
+        // Rapid rookie/sophomore development toward POT
         if (p.ovr < p.pot) {
-          const baseJump = 1 + Math.floor(Math.random() * 4); // +1 to +4
+          const baseJump = 1 + Math.floor(Math.random() * 3); // +1 to +3
           const duoBonus = duoSessions > 0 ? Math.min(2, Math.ceil(duoSessions * 0.5)) : 0;
           p.ovr = Math.min(p.pot, p.ovr + baseJump + duoBonus);
         }
-        // Small breakout chance for young prospects (boosted by Duo Workouts)
-        if (Math.random() < (0.18 + Math.min(0.24, duoSessions * 0.08))) {
-          p.pot = Math.min(99, p.pot + 1);
+        // Modest natural breakout rate; meaningfully accelerated by Duo Workouts
+        if (Math.random() < (0.06 + Math.min(0.22, duoSessions * 0.08))) {
+          p.pot = Math.min(98, p.pot + 1);
+        }
+      } else if (p.age <= 25) {
+        // Developing into prime
+        if (p.ovr < p.pot && (Math.random() < 0.62 || duoSessions > 0)) {
+          const step = (duoSessions > 0 || (p.pot - p.ovr >= 5 && Math.random() < 0.35)) ? 2 : 1;
+          p.ovr = Math.min(p.pot, p.ovr + step);
+        }
+        if (duoSessions > 0 && Math.random() < Math.min(0.16, duoSessions * 0.06)) {
+          p.pot = Math.min(98, p.pot + 1);
         }
       } else if (p.age <= 30) {
-        // Prime plateau (ages 25-30): steady peak, gentle rounding toward POT
-        if (p.ovr < p.pot) {
-          const primeStep = Math.random() < 0.7 ? 1 : 2;
-          p.ovr = Math.min(p.pot, p.ovr + primeStep);
-        } else {
-          // Steady prime plateau (rare +1 peak or holding flat)
-          if (p.age <= 28 && p.ovr < 97 && Math.random() < 0.14) {
-            p.ovr++;
-            p.pot = Math.max(p.pot, p.ovr);
-          }
+        // Prime plateau (ages 26-30): steady peak without runaway league inflation
+        if (p.ovr < p.pot && Math.random() < 0.35) {
+          p.ovr = Math.min(p.pot, p.ovr + 1);
+        } else if (p.age <= 28 && p.ovr < 92 && Math.random() < 0.04) {
+          p.ovr++;
+          p.pot = Math.max(p.pot, p.ovr);
         }
       } else if (p.age <= 34) {
-        // Gentler early veteran decline
+        // Gentle early veteran decline
         const r = Math.random();
-        const drop = r < 0.45 ? 1 : (r < 0.60 ? 2 : 0);
+        const drop = r < 0.48 ? 1 : (r < 0.65 ? 2 : 0);
         p.ovr = Math.max(68, p.ovr - drop);
         p.pot = p.ovr;
       } else {
         // Late veteran twilight
-        const drop = 1 + (Math.random() < 0.55 ? 1 : 0) + (p.age >= 38 && Math.random() < 0.4 ? 1 : 0);
+        const drop = 1 + (Math.random() < 0.60 ? 1 : 0) + (p.age >= 38 && Math.random() < 0.45 ? 1 : 0);
         p.ovr = Math.max(66, p.ovr - drop);
         p.pot = p.ovr;
       }
@@ -987,7 +1162,7 @@ export function startNextSeason(state, hooks) {
     });
 
     // Retire aging veterans & keep 13-man roster protecting high-POT youth
-    team.roster = team.roster.filter((p) => !(p.age >= 39 && p.ovr <= 77) && p.age <= 43);
+    team.roster = team.roster.filter((p) => !(p.age >= 38 && p.ovr <= 76) && p.age <= 42);
     team.roster.sort((a, b) => {
       const aKeep = a.ovr + (a.age <= 22 ? Math.max(4, (a.pot - a.ovr) * 0.6) : 0);
       const bKeep = b.ovr + (b.age <= 22 ? Math.max(4, (b.pot - b.ovr) * 0.6) : 0);
@@ -1000,6 +1175,9 @@ export function startNextSeason(state, hooks) {
     }
     team.roster.sort((a, b) => b.ovr - a.ovr);
   });
+
+  // Enforce Salary Cap & Second Apron Free Agency movement across all 30 teams
+  enforceLeagueSalaryCap(state, hooks, usedNames);
 
   state.seasonYear++;
   state.seasonNum++;
@@ -1015,6 +1193,6 @@ export function startNextSeason(state, hooks) {
   state.pendingDilemma = null;
   state.player.seasonStats = { gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, tov: 0 };
 
-  hooks.toast(`🏀 Season ${state.seasonYear - 1}-${String(state.seasonYear).slice(2)} Tip-Off!`);
+  hooks.toast(`Season ${state.seasonYear - 1}-${String(state.seasonYear).slice(2)} Tip-Off!`);
   return true;
 }

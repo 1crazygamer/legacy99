@@ -1,29 +1,35 @@
 {
   "name": "LEGACY 99 — NBA Career Simulator",
   "short_name": "LEGACY 99",
-  "description": "Mobile-first NBA & FIBA career simulator with 13-man rosters, 2K badges, All-Star Weekend, Play-In Tournament, and Front Office trade machine.",
+  "description": "Mobile-first NBA & FIBA career simulator with 390 real 2026-27 NBA players, 2K27 shield badges, All-Star Weekend, Play-In Tournament, Salary Cap & Second Apron, and Front Office trade machine.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#09090B",
-  "theme_color": "#09090B",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "categories": ["games", "sports"],
   "icons": [
     {
-      "src": "./icons/icon-192.png",
+      "src": "./assets/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icons/icon-512.png",
+      "src": "./assets/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icons/icon.svg",
+      "src": "./assets/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }

@@ -8,6 +8,9 @@ import {
 import { ATTR_META, BADGES, getBadgeTier, escapeHtml } from '../data/badges.js';
 import { NBA_SEED } from '../data/nbaRosters.js';
 import { COUNTRIES } from '../data/fiba.js';
+import { ATTR_COLORS, icon } from './icons.js';
+
+const ATTR_DISPLAY_ORDER = ['finishing', 'shooting', 'playmaking', 'perimDef', 'intDef', 'athleticism'];
 
 const ZERO_BONUS = () => ({
   shooting: 0, finishing: 0, playmaking: 0, perimDef: 0, intDef: 0, athleticism: 0
@@ -22,7 +25,7 @@ export function createPlayerCreator(onLaunch) {
     pos: 'PG',
     nat: 'BRA',
     archetype: getDefaultArchetype('PG').name,
-    teamChoice: 'LAC',
+    teamChoice: 'BKN',
     pointsLeft: 15,
     bonus: ZERO_BONUS()
   };
@@ -101,24 +104,30 @@ export function createPlayerCreator(onLaunch) {
     const ovr = calcPlayerOVR(attrs, draft.pos);
     const startBadges = BADGES.filter((b) => getBadgeTier(b, attrs) > 0).length;
     const posArchetypes = getArchetypesForPosition(draft.pos);
+    const orderedAttrs = ATTR_DISPLAY_ORDER
+      .map((k) => ATTR_META.find((m) => m.k === k))
+      .filter(Boolean);
 
-    const teamsOptions = `<option value="DRAFT" ${draft.teamChoice === 'DRAFT' ? 'selected' : ''}>🎲 Enter NBA Draft (Random Team)</option>` +
+    const teamsOptions = `<option value="DRAFT" ${draft.teamChoice === 'DRAFT' ? 'selected' : ''}>Enter NBA Draft (Random Team)</option>` +
       NBA_SEED.map((t) => `<option value="${t.id}" ${draft.teamChoice === t.id ? 'selected' : ''}>${escapeHtml(t.city)} ${escapeHtml(t.name)} (${t.conf})</option>`).join('');
 
     const natOptions = COUNTRIES.map((c) =>
-      `<option value="${c.id}" ${draft.nat === c.id ? 'selected' : ''}>${c.flag} ${escapeHtml(c.name)} (Call-Up: ${c.callOvr}+ OVR)</option>`
+      `<option value="${c.id}" ${draft.nat === c.id ? 'selected' : ''}>${c.flag} ${escapeHtml(c.name)} (${c.callOvr}+ OVR)</option>`
     ).join('');
 
     screenEl.innerHTML = `
-      <div class="creator-logo">LEGACY 99 <span class="pill gold">v4.0</span></div>
-      <div class="creator-sub">13-Man NBA Rosters • All-Star & Play-In • Draft Picks • FIBA Offseason</div>
+      <div class="creator-header">
+        <div class="creator-logo">LEGACY 99 <span class="pill sm lime">v4.3</span></div>
+        <span class="pill sm gold" id="creator-ovr-pill">OVR ${ovr} • ${startBadges} Badges</span>
+      </div>
+      <div class="creator-sub">390 Real NBA Players • 2K27 Badges • Salary Cap • FIBA Offseason</div>
 
-      <div class="card" style="margin-bottom:10px">
+      <div class="card" style="margin-bottom:12px">
         <div class="card-header">
           <span class="card-title">Prospect Identity</span>
-          <span class="pill gold" id="creator-ovr-pill">OVR ${ovr} • ${startBadges} Badges</span>
+          <span class="pill sm">${draft.pos}</span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 76px;gap:8px;margin-bottom:9px">
+        <div style="display:grid;grid-template-columns:1fr 78px;gap:8px;margin-bottom:12px">
           <div>
             <label class="field-lbl" for="creator-name-input">Player Name</label>
             <input class="text-input" id="creator-name-input" value="${escapeHtml(draft.name)}" maxlength="22" data-creator-input="name" />
@@ -130,7 +139,7 @@ export function createPlayerCreator(onLaunch) {
         </div>
 
         <label class="field-lbl">Position (Locks Curated Archetypes)</label>
-        <div class="pos-grid" style="margin-bottom:9px">
+        <div class="pos-grid" style="margin-bottom:12px">
           ${POSITIONS.map((p) => `
             <button type="button" class="chip-btn ${draft.pos === p ? 'active' : ''}" data-creator-action="set-pos" data-pos="${p}" id="creator-pos-${p}">${p}</button>
           `).join('')}
@@ -148,10 +157,10 @@ export function createPlayerCreator(onLaunch) {
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:10px">
+      <div class="card" style="margin-bottom:12px">
         <div class="card-header">
           <span class="card-title">${draft.pos} Archetypes</span>
-          <span class="pill blue">${escapeHtml(draft.archetype)}</span>
+          <span class="pill sm lime">${escapeHtml(draft.archetype)}</span>
         </div>
         <div class="arch-grid" id="creator-arch-grid">
           ${posArchetypes.map((a) => `
@@ -163,26 +172,39 @@ export function createPlayerCreator(onLaunch) {
         </div>
       </div>
 
-      <div class="card" style="margin-bottom:14px">
+      <div class="card" style="margin-bottom:16px">
         <div class="card-header">
-          <span class="card-title">Attribute Allocation (Cap 80)</span>
-          <span class="pill ${draft.pointsLeft > 0 ? 'blue' : 'green'}" id="creator-pts-left">${draft.pointsLeft} pts left</span>
+          <span class="card-title">${icon('sliders', 13)} Attribute Allocation (Cap 80)</span>
+          <span class="pill sm ${draft.pointsLeft > 0 ? 'blue' : 'green'}" id="creator-pts-left">${draft.pointsLeft} pts left</span>
         </div>
-        ${ATTR_META.map((m) => {
+        ${orderedAttrs.map((m) => {
           const val = attrs[m.k];
+          const col = ATTR_COLORS[m.k] || { hex: '#38BDF8' };
+          const pct = Math.min(100, Math.max(4, (val / 99) * 100));
           return `
-            <div class="alloc-row">
-              <div><b>${escapeHtml(m.label)}</b></div>
+            <div class="creator-alloc-row">
+              <div class="attr-main">
+                <div class="attr-top-line" style="margin-bottom:5px">
+                  <span class="attr-name" style="color:${col.hex}">${escapeHtml(m.label)}</span>
+                  <span class="attr-rating" style="color:#FFFFFF">${val}</span>
+                </div>
+                <div class="attr-bar-track">
+                  <div class="attr-bar-fill" style="width:${pct}%;background:${col.hex}">
+                    <span class="attr-cap-marker"></span>
+                  </div>
+                </div>
+              </div>
               <div class="alloc-ctrls">
                 <button type="button" class="step-btn" data-creator-action="adjust" data-attr="${m.k}" data-delta="-1" ${draft.bonus[m.k] <= 0 ? 'disabled' : ''}>−</button>
-                <span style="min-width:24px;text-align:center;font-weight:800;color:var(--gold)">${val}</span>
                 <button type="button" class="step-btn" data-creator-action="adjust" data-attr="${m.k}" data-delta="1" ${draft.pointsLeft <= 0 || val >= 80 ? 'disabled' : ''}>+</button>
               </div>
             </div>`;
         }).join('')}
       </div>
 
-      <button type="button" class="full-btn" id="creator-launch-btn" data-creator-action="launch">Start Rookie Season (2026-27)</button>
+      <button type="button" class="full-btn" id="creator-launch-btn" data-creator-action="launch">
+        ${icon('play', 14)} Start Rookie Season (2026-27)
+      </button>
     `;
   }
 

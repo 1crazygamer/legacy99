@@ -1,4 +1,4 @@
-import { calcPot, createTeamPicks } from '../data/nbaRosters.js';
+import { NBA_SEED, calcPot, createTeamPicks, estimateSalary, hydrateSeedPlayer } from '../data/nbaRosters.js';
 
 export const SAVE_KEY = 'legacy99_v4_save';
 export const LEGACY_V3_KEY = 'legacy99_v3_save';
@@ -78,6 +78,40 @@ export function migrateState(raw) {
       });
     }
   });
+
+  // One-time upgrade for existing Season 1 saves: swap generated filler bench players for real 2026-27 NBA players
+  if (!s.realRostersSynced && (s.seasonNum || 1) === 1) {
+    const existingNames = new Set();
+    s.league.forEach((t) => (t.roster || []).forEach((p) => existingNames.add(p.name)));
+
+    s.league.forEach((team) => {
+      const seedTeam = NBA_SEED.find((st) => st.id === team.id);
+      if (!seedTeam || !Array.isArray(team.roster)) return;
+      const missingReal = seedTeam.roster.filter((sp) => !existingNames.has(sp.n));
+      let fillIdx = 0;
+      team.roster = team.roster.map((p, idx) => {
+        const isGeneratedBench = typeof p.id === 'string' && /_b\d+_/.test(p.id);
+        if (isGeneratedBench && fillIdx < missingReal.length) {
+          const realP = hydrateSeedPlayer(team.id, missingReal[fillIdx++], 20 + idx);
+          existingNames.add(realP.name);
+          return realP;
+        }
+        return p;
+      });
+      team.roster.sort((a, b) => b.ovr - a.ovr);
+    });
+    s.realRostersSynced = true;
+  }
+
+  // One-time contract normalization to rookie-scale / modern NBA salary curve for older saves
+  if (!s.capRebalancedV42) {
+    s.league.forEach((team) => {
+      (team.roster || []).forEach((p) => {
+        p.salary = estimateSalary(p.ovr, p.age || 25);
+      });
+    });
+    s.capRebalancedV42 = true;
+  }
 
   // Backfill box score metadata for older logs
   s.gameLogs.forEach((box) => {

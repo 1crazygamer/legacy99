@@ -45,11 +45,11 @@ export function getTeamOVR(state, team) {
   });
   if (team.id === state.player.teamId) {
     const bFx = getAllBadgeEffects(state.player.attrs);
-    score += (state.chemistry - 72) * 0.06;
-    score += (state.staff.coach - 1) * 0.9;
-    score += Math.min(2.5, bFx.teamBoost);
+    score += (state.chemistry - 72) * 0.035;
+    score += (state.staff.coach - 1) * 0.55;
+    score += Math.min(1.5, bFx.teamBoost * 0.6);
   }
-  return Math.min(97, Math.round(score * 10) / 10);
+  return Math.min(96, Math.round(score * 10) / 10);
 }
 
 export function hasInfluence(state) {
@@ -62,13 +62,13 @@ export function hasFullControl(state) {
 
 export function getBrandPriceMult(state) {
   const b = state.brand;
-  return (1 + (b.design - 1) * 0.30) * (1 + Math.log10(Math.max(1000, state.fans)) * 0.12);
+  return (1 + (b.design - 1) * 0.18) * (1 + Math.log10(Math.max(1000, state.fans)) * 0.08);
 }
 
 export function getFlagshipPerGame(state) {
   const b = state.brand;
   if (!b.unlocked || b.flagships <= 0) return 0;
-  return Math.floor(24000 * Math.pow(1.9, b.flagships - 1) * (1 + (b.design - 1) * 0.18));
+  return Math.floor(18000 * Math.pow(1.52, Math.min(7, b.flagships - 1)) * (1 + (b.design - 1) * 0.12));
 }
 
 export function getBrandValuation(state) {
@@ -76,10 +76,10 @@ export function getBrandValuation(state) {
   if (!b.unlocked) return 0;
   return Math.floor(
     250000 +
-    b.totalRevenue * 1.8 +
-    b.flagships * 4500000 +
-    (b.design + b.supply + b.editorial) * 650000 +
-    state.fans * 1.4
+    b.totalRevenue * 1.6 +
+    b.flagships * 4000000 +
+    (b.design + b.supply + b.editorial) * 600000 +
+    state.fans * 1.2
   );
 }
 
@@ -95,10 +95,10 @@ export function getNetPayPerGame(state) {
 export function getAttrCost(state, key) {
   const v = state.player.attrs[key];
   if (v >= 99) return { tp: Infinity, cash: Infinity };
-  const d = Math.max(0, v - 62);
+  const d = Math.max(0, v - 64);
   return {
-    tp: Math.round(45 + Math.pow(d, 1.66) * 4.0),
-    cash: Math.round(14000 * Math.pow(1.148, Math.max(0, v - 65)))
+    tp: Math.round(38 + Math.pow(d, 1.44) * 2.5),
+    cash: Math.round(10000 * Math.pow(1.125, Math.max(0, v - 65)))
   };
 }
 
@@ -241,9 +241,13 @@ function splitQuarters(tot) {
   return [q1, q2, q3, q4];
 }
 
+function randNormal() {
+  return ((Math.random() + Math.random() + Math.random()) / 3 - 0.5) * 2.4;
+}
+
 /**
- * Generates a full 10-man detailed box score for games involving the user
- * (Regular Season, All-Star, Play-In, Playoffs, FIBA) or the spectated All-Star Game.
+ * Generates a full 10-man detailed box score using a shared team possession/scoring budget
+ * so win rates, team scores, and individual stats stay strictly realistic across all eras.
  */
 export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {}) {
   const isFiba = !!meta.isFiba;
@@ -261,56 +265,89 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
     const rot = buildRotation(roster, isUserSide, uMpg, state.player, userOvr);
     const mins = allocateMinutes(rot, totalMin, uMpg, isFiba);
 
-    const paceBase = isFiba ? 0.80 : (isAllStar ? 0.90 : 1.0);
-    const paceMult = paceBase * (1 + Math.max(-0.08, Math.min(0.08, (teamStrength - oppStrength) * 0.006)));
+    // Shared team scoring budget calibrated to realistic NBA / All-Star / FIBA scores & win probabilities
+    const strDiff = Math.max(-10, Math.min(10, teamStrength - oppStrength));
+    const targetTeamPts = isFiba
+      ? Math.max(60, Math.min(112, Math.round(84 + strDiff * 0.65 + randNormal() * 11.8)))
+      : (isAllStar
+        ? Math.max(136, Math.min(196, Math.round(164 + strDiff * 0.45 + randNormal() * 14)))
+        : Math.max(86, Math.min(142, Math.round(113 + strDiff * 0.52 + randNormal() * 15.2))));
+
+    // Compute normalized offensive usage shares on one common OVR scale (prevents additive team score inflation)
+    const a = state.player.attrs;
+    const shares = rot.map((p, idx) => {
+      const min = mins[idx] || 6;
+      const mFac = min / (isFiba ? 30 : 36);
+      const basePower = p.isUser
+        ? Math.max(4.0, (userOvr - 66) * 0.90 + (a.shooting + a.finishing - 140) * 0.11 + Math.min(3.6, bFx.ppg * 0.50))
+        : Math.max(3.5, (p.ovr - 66) * 0.90);
+      return Math.max(0.4, basePower * mFac * (0.72 + Math.random() * 0.56));
+    });
+    const shareSum = shares.reduce((acc, v) => acc + v, 0) || 1;
 
     const lines = rot.map((p, idx) => {
       const min = mins[idx] || 6;
       const mFac = min / (isFiba ? 30 : 36);
-      let pts, reb, ast, stl, blk, fga, fgm, tpa, tpm, ftm, tov;
+      const isBig = p.pos === 'C' || p.pos === 'PF';
+      const isGuard = p.pos === 'PG' || p.pos === 'SG';
+      const pPts = Math.max(0, Math.round(targetTeamPts * (shares[idx] / shareSum)));
+
+      let tpProb, twoProb, threeShare, reb, ast, stl, blk, tov;
 
       if (p.isUser) {
-        const a = state.player.attrs;
-        const isBig = p.pos === 'C' || p.pos === 'PF';
-        const isGuard = p.pos === 'PG' || p.pos === 'SG';
-        const fgProb = Math.min(0.63, Math.max(0.38, 0.41 + (a.shooting * 0.45 + a.finishing * 0.55 - 65) * 0.0042 + bFx.fgPct));
-        const tpProb = Math.min(0.49, Math.max(0.24, 0.28 + (a.shooting - 65) * 0.005 + bFx.fgPct * 0.5));
+        const fgBase = Math.min(0.60, Math.max(0.40, 0.42 + (a.shooting * 0.45 + a.finishing * 0.55 - 66) * 0.0038 + bFx.fgPct * 0.75));
+        tpProb = Math.min(0.48, Math.max(0.26, 0.29 + (a.shooting - 66) * 0.0045 + bFx.fgPct * 0.4));
+        twoProb = Math.min(0.65, fgBase + 0.06);
+        threeShare = a.shooting >= 84 ? 0.39 : (a.shooting >= 74 ? 0.27 : 0.11);
 
-        const rawPts = Math.max(2, (((a.shooting * 0.24 + a.finishing * 0.22 + a.athleticism * 0.08) - 18.2) * mFac + bFx.ppg) * paceMult + (Math.random() * 10 - 4.5));
-        fga = Math.max(2, Math.round(rawPts / (fgProb * 2.35)));
-        tpa = Math.max(0, Math.min(fga, Math.round(fga * (a.shooting >= 82 ? 0.44 : (a.shooting >= 74 ? 0.30 : 0.14)) + bFx.tpm)));
-        tpm = Math.max(0, Math.min(tpa, Math.round(tpa * tpProb + (Math.random() * 1.4 - 0.6))));
-        const twoA = Math.max(0, fga - tpa);
-        const twoM = Math.max(0, Math.min(twoA, Math.round(twoA * (fgProb + 0.06) + (Math.random() * 1.6 - 0.7))));
-        fgm = tpm + twoM;
-        ftm = Math.max(0, Math.round((a.finishing - 64) * 0.16 * mFac + (Math.random() * 3 - 1)));
-        pts = tpm * 3 + twoM * 2 + ftm;
+        const rawReb = isBig
+          ? (((a.intDef - 60) * 0.20 + (a.athleticism - 60) * 0.09 + 2.4) * mFac + bFx.rpg * 0.65)
+          : (((a.intDef - 55) * 0.09 + (a.athleticism - 60) * 0.08 + 1.6) * mFac + bFx.rpg * 0.55);
+        const rawAst = isGuard
+          ? (((a.playmaking - 62) * 0.24 + 1.8) * mFac + bFx.apg * 0.70)
+          : (((a.playmaking - 62) * 0.14 + 0.9) * mFac + bFx.apg * 0.55);
 
-        reb = Math.max(0, Math.round((((a.intDef * (isBig ? 0.16 : 0.07) + a.athleticism * 0.06) - (isBig ? 5.2 : 4.0)) * mFac + bFx.rpg) + (Math.random() * 3.8 - 1.6)));
-        ast = Math.max(0, Math.round((((a.playmaking * (isGuard ? 0.17 : 0.09)) - (isGuard ? 5.0 : 3.7)) * mFac + bFx.apg) + (Math.random() * 3.6 - 1.6)));
-        stl = Math.max(0, Math.round(((a.perimDef - 64) * 0.055 * mFac + bFx.spg) + (Math.random() * 1.6 - 0.6)));
-        blk = Math.max(0, Math.round(((a.intDef - 65) * (isBig ? 0.075 : 0.022) * mFac + bFx.bpg) + (Math.random() * 1.4 - 0.6)));
-        tov = Math.max(0, Math.round((1.4 + fga * 0.08 + ast * 0.18 - (a.playmaking - 68) * 0.03 + bFx.tov) + (Math.random() * 1.4 - 0.7)));
+        reb = Math.max(0, Math.round(rawReb + randNormal() * (isBig ? 2.9 : 2.1)));
+        ast = Math.max(0, Math.round(rawAst + randNormal() * (isGuard ? 2.7 : 1.8)));
+        stl = Math.max(0, Math.round(((a.perimDef - 64) * 0.05 * mFac + bFx.spg * 0.8) + (Math.random() * 1.4 - 0.55)));
+        blk = Math.max(0, Math.round(((a.intDef - 65) * (isBig ? 0.068 : 0.02) * mFac + bFx.bpg * 0.8) + (Math.random() * 1.3 - 0.55)));
       } else {
-        const isBig = p.pos === 'C' || p.pos === 'PF';
-        const isGuard = p.pos === 'PG' || p.pos === 'SG';
-        const ovrDelta = Math.max(3, p.ovr - 62);
-        const rawPts = Math.max(2, ((4.2 + ovrDelta * 0.64) * mFac * paceMult) + (Math.random() * 7.5 - 3.6));
-        const fgProb = Math.min(0.56, 0.42 + (p.ovr - 70) * 0.0036);
-        fga = Math.max(1, Math.round(rawPts / (fgProb * 2.45)));
-        tpa = Math.max(0, Math.min(fga, Math.round(fga * (isBig ? 0.18 : 0.36))));
-        tpm = Math.max(0, Math.min(tpa, Math.round(tpa * 0.36 + (Math.random() * 1.2 - 0.55))));
-        const twoA = Math.max(0, fga - tpa);
-        const twoM = Math.max(0, Math.min(twoA, Math.round(twoA * (fgProb + 0.04) + (Math.random() * 1.4 - 0.65))));
-        fgm = tpm + twoM;
-        ftm = Math.max(0, Math.round(ovrDelta * 0.10 * mFac + (Math.random() * 2.0 - 0.8)));
-        pts = tpm * 3 + twoM * 2 + ftm;
+        const ovrDelta = Math.max(2, p.ovr - 64);
+        const fgBase = Math.min(0.56, 0.42 + (p.ovr - 70) * 0.0035);
+        tpProb = Math.min(0.44, 0.32 + (p.ovr - 72) * 0.003);
+        twoProb = Math.min(0.62, fgBase + 0.05);
+        threeShare = isBig ? 0.15 : 0.34;
 
-        reb = Math.max(0, Math.round((ovrDelta * (isBig ? 0.34 : 0.17) * mFac) + (Math.random() * 3.5 - 1.4)));
-        ast = Math.max(0, Math.round((ovrDelta * (isGuard ? 0.27 : 0.12) * mFac) + (Math.random() * 3.2 - 1.4)));
-        stl = Math.max(0, Math.round((0.5 + (p.ovr - 72) * 0.03) * mFac + (Math.random() * 1.2 - 0.5)));
-        blk = Math.max(0, Math.round(((isBig ? 1.1 : 0.25) + (p.ovr - 75) * 0.03) * mFac + (Math.random() * 1.1 - 0.5)));
-        tov = Math.max(0, Math.round((0.8 + ast * 0.2 + fga * 0.06) + (Math.random() * 1.2 - 0.6)));
+        reb = Math.max(0, Math.round((ovrDelta * (isBig ? 0.31 : 0.15) * mFac) + randNormal() * 2.4));
+        ast = Math.max(0, Math.round((ovrDelta * (isGuard ? 0.25 : 0.11) * mFac) + randNormal() * 2.2));
+        stl = Math.max(0, Math.round((0.45 + (p.ovr - 72) * 0.028) * mFac + (Math.random() * 1.2 - 0.5)));
+        blk = Math.max(0, Math.round(((isBig ? 0.95 : 0.22) + (p.ovr - 75) * 0.026) * mFac + (Math.random() * 1.0 - 0.45)));
+      }
+
+      // Exact integer box score decomposition: pts === tpm * 3 + twoM * 2 + ftm strictly
+      let ftm = pPts > 0
+        ? Math.min(Math.floor(pPts * 0.32), Math.max(0, Math.round(pPts * (0.14 + Math.random() * 0.11))))
+        : 0;
+      const fgPts = Math.max(0, pPts - ftm);
+      const tpm = Math.min(Math.floor(fgPts / 3), Math.max(0, Math.round((fgPts * threeShare) / 3 + (Math.random() * 0.8 - 0.35))));
+      const remAfter3 = fgPts - tpm * 3;
+      const twoM = Math.floor(remAfter3 / 2);
+      if (remAfter3 % 2 === 1) ftm += 1;
+
+      const fgm = tpm + twoM;
+      const tpa = tpm === 0
+        ? (min >= 10 && Math.random() < threeShare * 1.3 ? 1 + Math.floor(Math.random() * 2) : 0)
+        : Math.max(tpm, Math.round(tpm / tpProb + (Math.random() * 1.4 - 0.6)));
+      const twoA = twoM === 0
+        ? (min >= 10 && Math.random() < 0.55 ? 1 : 0)
+        : Math.max(twoM, Math.round(twoM / twoProb + (Math.random() * 1.6 - 0.65)));
+      const fga = tpa + twoA;
+      const pts = tpm * 3 + twoM * 2 + ftm;
+
+      if (p.isUser) {
+        tov = Math.max(0, Math.round((1.1 + fga * 0.07 + ast * 0.17 - (a.playmaking - 68) * 0.025 + bFx.tov) + (Math.random() * 1.2 - 0.6)));
+      } else {
+        tov = Math.max(0, Math.round((0.7 + ast * 0.19 + fga * 0.055) + (Math.random() * 1.1 - 0.55)));
       }
 
       return {
@@ -520,6 +557,6 @@ export function advanceBrandPerGame(state, toast) {
     b.totalRevenue += bonus;
     b.totalSoldOut++;
     b.activeDrop = null;
-    if (toast) toast(`🔥 ${d.name} SOLD OUT! +$${fmt(bonus)} & +${fmt(hype)} fans`);
+    if (toast) toast(`${d.name} SOLD OUT! +$${fmt(bonus)} & +${fmt(hype)} fans`);
   }
 }

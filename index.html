@@ -3,81 +3,95 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="description" content="LEGACY 99 v4.0 — Mobile-first NBA & FIBA Basketball Career Simulator PWA with full 13-man rosters, 2K badges, All-Star Weekend, Play-In, negotiable draft picks, and box scores." />
+  <meta name="description" content="LEGACY 99 — Mobile-first NBA & FIBA Basketball Career Simulator PWA with 390 real NBA players, 2K27 shield badges, All-Star Weekend, Play-In, Salary Cap, and box scores." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LEGACY 99" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#09090B" />
+  <meta name="theme-color" content="#000000" />
   <title>LEGACY 99 • NBA Career Sim</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png" />
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
 <body>
   <div class="app" id="app">
+    <!-- Dynamic Team/FIBA Ambient Radial Glow -->
+    <div class="ambient-glow" id="ambient-glow" aria-hidden="true"></div>
+
     <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
 
-    <!-- Top Persistent HUD -->
+    <!-- Compact Native iOS Header -->
     <header class="hud" id="hud">
       <div class="hud-top">
         <div class="player-badge">
-          <div class="ovr-pill">
+          <div class="ovr-ring" id="hud-ovr-ring">
             <span class="ovr-num" id="hud-ovr">71</span>
             <span class="ovr-lbl">OVR</span>
           </div>
           <div class="player-meta">
             <h1 class="player-name" id="hud-name">ROOKIE #99</h1>
-            <div class="player-sub" id="hud-sub">2026-27 • LAC • Age 19</div>
+            <div class="player-sub" id="hud-sub">2026-27 • BKN (0-0) • PG • Age 19</div>
           </div>
         </div>
-        <span class="pill gold" id="hud-role">BENCH</span>
+        <span class="role-pill" id="hud-role">BENCH</span>
       </div>
 
       <div class="hud-metrics">
-        <div class="metric-box">
-          <div class="metric-label">Net Cash</div>
-          <div class="metric-val cash" id="hud-cash">$50.0K</div>
+        <div class="metric-col">
+          <span class="metric-label">CASH</span>
+          <span class="metric-val cash" id="hud-cash">$50.0K</span>
         </div>
-        <div class="metric-box">
-          <div class="metric-label">Fans</div>
-          <div class="metric-val fans" id="hud-fans">4.5K</div>
+        <div class="metric-col">
+          <span class="metric-label">FANS</span>
+          <span class="metric-val fans" id="hud-fans">4.5K</span>
         </div>
-        <div class="metric-box">
-          <div class="metric-label">Train XP</div>
-          <div class="metric-val tp" id="hud-tp">140 TP</div>
+        <div class="metric-col">
+          <span class="metric-label">TRAIN XP</span>
+          <span class="metric-val tp" id="hud-tp">140 TP</span>
         </div>
       </div>
     </header>
 
-    <!-- Main Scrollable Viewport -->
+    <!-- Main Scrollable Viewport (scrolls visibly behind floating Liquid Glass nav) -->
     <main class="main" id="main-view"></main>
 
-    <!-- Bottom One-Handed Navigation -->
+    <!-- Floating iOS 26 Liquid Glass Bottom Tab Bar -->
     <nav class="nav" aria-label="Primary navigation">
       <button class="nav-btn active" id="nav-career" data-action="set-tab" data-tab="career" type="button">
-        <span class="nav-icon" aria-hidden="true">🏀</span>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M3 12h18"/><path d="M5.6 5.6c2.8 2.4 2.8 10.4 0 12.8"/><path d="M18.4 5.6c-2.8 2.4-2.8 10.4 0 12.8"/></svg>
+        </span>
         <span class="nav-label">Career</span>
         <span class="nav-dot" id="dot-career"></span>
       </button>
       <button class="nav-btn" id="nav-league" data-action="set-tab" data-tab="league" type="button">
-        <span class="nav-icon" aria-hidden="true">📊</span>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="12" width="4.5" height="8" rx="1.2"/><rect x="9.75" y="5" width="4.5" height="15" rx="1.2"/><rect x="16.5" y="9" width="4.5" height="11" rx="1.2"/></svg>
+        </span>
         <span class="nav-label">League</span>
         <span class="nav-dot" id="dot-league"></span>
       </button>
       <button class="nav-btn" id="nav-brand" data-action="set-tab" data-tab="brand" type="button">
-        <span class="nav-icon" aria-hidden="true">🧥</span>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l6-5 6 5"/><path d="M4 10.5L12 15l8-4.5"/><path d="M4 10.5v7.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.5"/><path d="M12 15v5"/></svg>
+        </span>
         <span class="nav-label">Brand</span>
         <span class="nav-dot" id="dot-brand"></span>
       </button>
       <button class="nav-btn" id="nav-deals" data-action="set-tab" data-tab="deals" type="button">
-        <span class="nav-icon" aria-hidden="true">🤝</span>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+        </span>
         <span class="nav-label">Deals</span>
         <span class="nav-dot" id="dot-deals"></span>
       </button>
       <button class="nav-btn" id="nav-legacy" data-action="set-tab" data-tab="legacy" type="button">
-        <span class="nav-icon" aria-hidden="true">🏆</span>
+        <span class="nav-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3"/><path d="M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 14v5"/><path d="M8.5 21h7"/></svg>
+        </span>
         <span class="nav-label">Legacy</span>
       </button>
     </nav>
@@ -86,7 +100,7 @@
   <!-- Player Creator Overlay -->
   <section class="creator-screen" id="creator-screen" aria-label="Player Creator"></section>
 
-  <!-- Generic Modal Overlay -->
+  <!-- iOS Bottom-Sheet Modal Overlay -->
   <div class="modal-bg" id="modal-bg" role="dialog" aria-modal="true">
     <div class="modal-box" id="modal-box"></div>
   </div>

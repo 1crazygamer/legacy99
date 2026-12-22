@@ -50,6 +50,7 @@ import { renderLeagueView } from './ui/leagueView.js';
 import { renderBrandView, renderDealsView, renderLegacyView } from './ui/brandDealsView.js';
 import {
   closeModal,
+  openBadgeDetailModal,
   openBoxScoreModal,
   openTeamInspectorModal,
   openExportModal,
@@ -57,6 +58,7 @@ import {
   openNewCareerModal,
   openOfflineEarningsModal
 } from './ui/modals.js';
+import { getTeamTheme } from './ui/icons.js';
 
 let state = null;
 
@@ -101,15 +103,26 @@ function clearTradeSelection() {
   ui.tradeDraft.targetPickIds = [];
 }
 
+function applyTeamAmbientTheme(teamId, isFiba) {
+  const theme = getTeamTheme(teamId, isFiba);
+  const root = document.documentElement;
+  root.style.setProperty('--team-primary', theme.primary);
+  root.style.setProperty('--team-rgb', theme.rgb);
+  root.style.setProperty('--team-on', theme.onPrimary);
+}
+
 function updateHUD() {
   if (!state) return;
   const ovr = getPlayerOVR(state);
   const mt = getMyTeam(state);
   const c = getCountry(state.player.nat);
   const { role } = getPlayerRoleAndMinutes(state);
+  const isFibaActive = state.phase === 'offseason' && state.offseason && state.offseason.step === 'fiba_play';
+
+  applyTeamAmbientTheme(mt.id, isFibaActive);
 
   document.getElementById('hud-ovr').textContent = ovr;
-  document.getElementById('hud-name').textContent = `${c.flag} ${state.player.name} #${state.player.jersey}`;
+  document.getElementById('hud-name').textContent = `${state.player.name} #${state.player.jersey} ${c.flag}`;
   document.getElementById('hud-sub').textContent = `${state.seasonYear - 1}-${String(state.seasonYear).slice(2)} • ${mt.id} (${mt.w}-${mt.l}) • ${state.player.pos} • Age ${state.player.age}`;
   document.getElementById('hud-role').textContent = role;
   document.getElementById('hud-cash').textContent = '$' + fmt(state.cash);
@@ -301,7 +314,7 @@ function handleAction(btn) {
       const after = BADGES.map((b) => getBadgeTier(b, state.player.attrs));
       after.forEach((tier, i) => {
         if (tier > before[i]) {
-          toast(`🏅 Badge Upgraded: ${BADGES[i].name} → ${TIER_NAMES[tier]}!`);
+          toast(`Badge Upgraded: ${BADGES[i].name} → ${TIER_NAMES[tier]}`);
         }
       });
       commitAndRender();
@@ -316,6 +329,11 @@ function handleAction(btn) {
       commitAndRender();
       break;
     }
+
+    case 'jump-duo':
+      ui.leagueSub = 'frontoffice';
+      setTab('league');
+      break;
 
     case 'run-duo-workout': {
       const mt = getMyTeam(state);
@@ -386,7 +404,7 @@ function handleAction(btn) {
       state.cash -= 250000;
       state.brand.unlocked = true;
       addNews(`${state.player.name} launched independent fashion label ${state.brand.name}.`);
-      toast(`🧥 ${state.brand.name} is LIVE!`);
+      toast(`${state.brand.name} is now LIVE!`);
       commitAndRender();
       break;
     }
@@ -397,7 +415,7 @@ function handleAction(btn) {
       if (!d || state.cash < d.launchCost || state.fans < d.reqFans) return;
       state.cash -= d.launchCost;
       state.brand.activeDrop = { ...d, sold: 0 };
-      toast(`🚀 Launched: ${d.name}`);
+      toast(`Drop Launched: ${d.name}`);
       commitAndRender();
       break;
     }
@@ -419,10 +437,14 @@ function handleAction(btn) {
       if (!sp || getPlayerOVR(state) < sp.reqOvr || state.fans < sp.reqFans) return;
       state.sponsors.push(id);
       state.cash += sp.bonus;
-      toast(`🤝 Signed ${sp.name}! +$${fmt(sp.bonus)} bonus`);
+      toast(`Signed ${sp.name} (+$${fmt(sp.bonus)} bonus)`);
       commitAndRender();
       break;
     }
+
+    case 'open-badge':
+      openBadgeDetailModal(state, btn.dataset.badgeId);
+      break;
 
     case 'open-box':
       openBoxScoreModal(state, btn.dataset.boxId, btn.dataset.side || null);

@@ -1,22 +1,114 @@
-import { LUXURY_TAX } from '../data/nbaRosters.js';
-import { fmt, escapeHtml } from '../data/badges.js';
+import { LUXURY_TAX, SECOND_APRON } from '../data/nbaRosters.js';
+import { BADGES, TIER_NAMES, getBadgeTier, fmt, escapeHtml } from '../data/badges.js';
 import { getPlayerOVR, getTeamOVR, getTeamPayroll } from '../engine/simEngine.js';
 import { formatPickLabel } from '../engine/tradeEngine.js';
 import { exportStateJson } from '../engine/storage.js';
+import { icon, BADGE_CATEGORIES, ATTR_COLORS, renderBadgeShieldSvg } from './icons.js';
 
-export function openModal(titleHtml, bodyHtml, footerHtml) {
+export function openModal(titleHtml, bodyHtml, footerHtml = '', subtitleHtml = '') {
   const bg = document.getElementById('modal-bg');
   const box = document.getElementById('modal-box');
   box.innerHTML = `
-    <div class="modal-title">${titleHtml}</div>
+    <div class="sheet-sticky-top">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="modal-title">
+        <div class="modal-title-text">
+          <span>${titleHtml}</span>
+          ${subtitleHtml ? `<span class="modal-subtitle">${subtitleHtml}</span>` : ''}
+        </div>
+        <button type="button" class="glass-circle-btn" id="btn-close-modal" data-action="close-modal" aria-label="Close">
+          ${icon('close', 18)}
+        </button>
+      </div>
+    </div>
     <div class="modal-body">${bodyHtml}</div>
     ${footerHtml}
   `;
   bg.classList.add('open');
+  box.scrollTop = 0;
 }
 
 export function closeModal() {
   document.getElementById('modal-bg').classList.remove('open');
+}
+
+export function openBadgeDetailModal(state, badgeId) {
+  const badge = BADGES.find((b) => b.id === badgeId);
+  if (!badge) return;
+
+  const attrs = state.player.attrs;
+  const tier = getBadgeTier(badge, attrs);
+  const catMeta = BADGE_CATEGORIES.find((c) => c.key === badge.cat) || BADGE_CATEGORIES[0];
+  const a1Meta = ATTR_COLORS[badge.attr] || { short: badge.attr.toUpperCase(), hex: '#FFFFFF' };
+  const a2Meta = badge.attr2 ? (ATTR_COLORS[badge.attr2] || { short: badge.attr2.toUpperCase(), hex: '#FFFFFF' }) : null;
+
+  const mult = [0, 0.35, 0.65, 1.0, 1.45, 2.0][tier];
+  const fxLabels = {
+    ppg: (v) => `+${v.toFixed(1)} PPG Impact`,
+    rpg: (v) => `+${v.toFixed(1)} RPG Boost`,
+    apg: (v) => `+${v.toFixed(1)} APG Boost`,
+    spg: (v) => `+${v.toFixed(2)} SPG Boost`,
+    bpg: (v) => `+${v.toFixed(2)} BPG Boost`,
+    tpm: (v) => `+${v.toFixed(2)} 3PM Volume`,
+    fgPct: (v) => `+${(v * 100).toFixed(1)}% Shot Efficiency`,
+    tov: (v) => `${v.toFixed(2)} Turnovers`,
+    fans: (v) => `+${Math.round(v)} Fans / Game`,
+    teamBoost: (v) => `+${v.toFixed(2)} Team OVR Aura`
+  };
+
+  const activeBuffs = tier > 0
+    ? Object.entries(badge.fx).map(([k, baseVal]) => {
+        const scaled = baseVal * mult;
+        const label = fxLabels[k] ? fxLabels[k](scaled) : `${k}: ${scaled.toFixed(2)}`;
+        return `<span class="pill green">${escapeHtml(label)}</span>`;
+      }).join('')
+    : `<span class="pill">Locked — Upgrade ${a1Meta.short} to ${badge.req[0]} to activate</span>`;
+
+  const tierRows = [1, 2, 3, 4, 5].map((tIdx) => {
+    const req1 = badge.req[tIdx - 1];
+    const req2 = badge.attr2 && tIdx >= 4 ? (tIdx === 5 ? badge.req2 : badge.req2 - 6) : null;
+    const met1 = (attrs[badge.attr] || 60) >= req1;
+    const met2 = req2 ? (attrs[badge.attr2] || 60) >= req2 : true;
+    const achieved = tier >= tIdx;
+    const reqText = req2
+      ? `${a1Meta.short} ${req1} + ${a2Meta.short} ${req2}`
+      : `${a1Meta.short} ${req1}`;
+
+    return `
+      <div class="badge-tier-row ${achieved ? 'achieved' : ''}">
+        <span style="display:inline-flex;align-items:center;gap:8px">
+          <span class="tier-tag t${tIdx}">${TIER_NAMES[tIdx]}</span>
+          <span style="color:${achieved ? '#FFFFFF' : 'var(--muted)'};font-weight:650">${reqText}</span>
+        </span>
+        <span style="color:${achieved ? 'var(--green)' : (met1 && met2 ? 'var(--green)' : 'var(--muted-2)')};font-weight:750;display:inline-flex;align-items:center;gap:4px">
+          ${achieved ? icon('check', 15) : `${attrs[badge.attr] || 60}/${req1}`}
+        </span>
+      </div>`;
+  }).join('');
+
+  const bodyHtml = `
+    <div class="badge-sheet-hero">
+      <div style="flex-shrink:0">${renderBadgeShieldSvg(badge.id, tier, 66)}</div>
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
+          <span class="pill sm" style="background:rgba(${catMeta.rgb},0.18);color:${catMeta.hex}">${escapeHtml(catMeta.label)}</span>
+          <span class="tier-tag t${tier}">${TIER_NAMES[tier]}</span>
+        </div>
+        <div style="font-size:13px;color:var(--text-2);line-height:1.4">${escapeHtml(badge.desc)}</div>
+      </div>
+    </div>
+
+    <div style="margin-bottom:14px">
+      <div class="card-title" style="margin-bottom:8px">Active On-Court Effects</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${activeBuffs}</div>
+    </div>
+
+    <div>
+      <div class="card-title" style="margin-bottom:8px">Tier Requirements</div>
+      <div class="badge-tier-list">${tierRows}</div>
+    </div>`;
+
+  openModal(escapeHtml(badge.name), bodyHtml, '', `${escapeHtml(catMeta.label)} Badge • 2K27 Loadout`);
 }
 
 export function openBoxScoreModal(state, boxId, activeSide = null) {
@@ -49,18 +141,18 @@ export function openBoxScoreModal(state, boxId, activeSide = null) {
         <tr>
           <td>${escapeHtml(box.a.id)}</td>
           <td>${box.a.q[0]}</td><td>${box.a.q[1]}</td><td>${box.a.q[2]}</td><td>${box.a.q[3]}</td>
-          <td style="font-weight:900;color:${box.a.score > box.b.score ? 'var(--gold)' : 'var(--text)'}">${box.a.score}</td>
+          <td style="font-family:var(--font-rounded);font-weight:900;color:${box.a.score > box.b.score ? 'var(--lime)' : 'var(--text)'}">${box.a.score}</td>
         </tr>
         <tr>
           <td>${escapeHtml(box.b.id)}</td>
           <td>${box.b.q[0]}</td><td>${box.b.q[1]}</td><td>${box.b.q[2]}</td><td>${box.b.q[3]}</td>
-          <td style="font-weight:900;color:${box.b.score > box.a.score ? 'var(--gold)' : 'var(--text)'}">${box.b.score}</td>
+          <td style="font-family:var(--font-rounded);font-weight:900;color:${box.b.score > box.a.score ? 'var(--lime)' : 'var(--text)'}">${box.b.score}</td>
         </tr>
       </tbody>
     </table>`;
 
   const switchHtml = `
-    <div class="subtabs" style="margin-bottom:9px">
+    <div class="subtabs" style="margin-bottom:10px">
       <button type="button" class="subtab-btn ${side === 'a' ? 'active' : ''}" data-action="open-box" data-box-id="${escapeHtml(box.id)}" data-side="a">${escapeHtml(box.a.name)} (${box.a.score})</button>
       <button type="button" class="subtab-btn ${side === 'b' ? 'active' : ''}" data-action="open-box" data-box-id="${escapeHtml(box.id)}" data-side="b">${escapeHtml(box.b.name)} (${box.b.score})</button>
     </div>`;
@@ -76,7 +168,7 @@ export function openBoxScoreModal(state, boxId, activeSide = null) {
             const ftm = l.ftm ?? Math.max(0, l.pts - (l.tpm * 3 + Math.max(0, l.fgm - l.tpm) * 2));
             return `
               <tr class="${l.isUser ? 'user-row' : ''}">
-                <td>${escapeHtml(l.name)} <span style="color:var(--muted);font-size:9.5px">${l.pos}</span></td>
+                <td>${escapeHtml(l.name)} <span style="color:var(--muted);font-size:10px">${l.pos}</span></td>
                 <td>${l.min}</td>
                 <td style="font-weight:800">${l.pts}</td>
                 <td>${l.reb}</td>
@@ -107,9 +199,10 @@ export function openBoxScoreModal(state, boxId, activeSide = null) {
     </div>`;
 
   openModal(
-    `<span>${escapeHtml(box.label)} • Box Score</span><span class="pill gold">${escapeHtml(box.a.id)} ${box.a.score}-${box.b.score} ${escapeHtml(box.b.id)}</span>`,
+    `${escapeHtml(box.a.id)} ${box.a.score} – ${box.b.score} ${escapeHtml(box.b.id)}`,
     qHtml + switchHtml + tableHtml,
-    `<button type="button" class="full-btn" id="btn-close-modal" data-action="close-modal">Close Box Score</button>`
+    '',
+    `${escapeHtml(box.label)} • Official Box Score`
   );
 }
 
@@ -117,83 +210,115 @@ export function openTeamInspectorModal(state, teamId) {
   const t = state.league.find((x) => x.id === teamId);
   if (!t) return;
   const pay = getTeamPayroll(state, t);
+  const payColor = pay > SECOND_APRON ? 'var(--red)' : (pay > LUXURY_TAX ? 'var(--amber)' : 'var(--green)');
 
-  const userRow = t.id === state.player.teamId
-    ? `<div class="hist-row" style="background:var(--gold-dim);padding:8px 6px;border-radius:8px;margin-bottom:4px">
-         <span><b>${escapeHtml(state.player.name)} (YOU)</b> <span style="color:var(--muted)">(${state.player.pos} • ${state.player.age}y)</span></span>
-         <span class="pill gold">${getPlayerOVR(state)} OVR</span>
-       </div>`
-    : '';
-
-  const rows = t.roster.map((p, i) => `
-    <div class="hist-row">
-      <span><span style="color:var(--muted);font-size:10px">${i < 5 ? '★ ' : '  '}</span><b>${escapeHtml(p.name)}</b> <span style="color:var(--muted)">(${p.pos} • ${p.age}y)</span></span>
-      <span style="display:flex;gap:4px;align-items:center">
-        <span class="row-lvl">${p.ovr}</span>
-        <span class="row-pot">${p.pot}P</span>
-      </span>
-    </div>`).join('');
+  const summaryHtml = `
+    <div class="fitness-grid-4" style="margin-top:0;border-top:none;padding-top:0;margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
+      <div class="fitness-metric">
+        <span class="fm-label">TEAM OVR</span>
+        <span class="fm-val gold">${Math.round(getTeamOVR(state, t))}</span>
+      </div>
+      <div class="fitness-metric">
+        <span class="fm-label">ROSTER</span>
+        <span class="fm-val">${t.roster.length + (t.id === state.player.teamId ? 1 : 0)}</span>
+      </div>
+      <div class="fitness-metric">
+        <span class="fm-label">PAYROLL</span>
+        <span class="fm-val sm" style="color:${payColor};padding-top:3px">$${fmt(pay)}</span>
+      </div>
+    </div>`;
 
   const picksHtml = (t.picks && t.picks.length > 0)
-    ? `<div style="margin-bottom:8px;display:flex;gap:4px;flex-wrap:wrap">
-         ${t.picks.map((pk) => `<span class="pill" style="font-size:9.5px">🎟️ ${escapeHtml(formatPickLabel(pk, t.id))}</span>`).join('')}
+    ? `<div style="margin-bottom:12px;display:flex;gap:5px;flex-wrap:wrap">
+         ${t.picks.map((pk) => `<span class="pill sm blue">${icon('ticket', 11)} ${escapeHtml(formatPickLabel(pk, t.id))}</span>`).join('')}
        </div>`
     : '';
 
+  const userRow = t.id === state.player.teamId
+    ? `<div class="row-item highlight" style="margin-bottom:6px">
+         <div class="row-info">
+           <div class="row-title">${escapeHtml(state.player.name)} <span class="pill sm lime">YOU</span></div>
+           <div class="row-desc">${state.player.pos} • Age ${state.player.age} • $${fmt(state.player.contract.annual)}/yr</div>
+         </div>
+         <span class="ovr-chip">${getPlayerOVR(state)}</span>
+       </div>`
+    : '';
+
+  const rows = `
+    <div class="item-list">
+      ${t.roster.map((p, i) => `
+        <div class="row-item ${i >= 9 ? 'dim' : ''}" style="padding:9px 12px">
+          <div class="row-info">
+            <div class="row-title">
+              ${i < 5 ? `<span style="color:var(--gold);display:inline-flex">${icon('starFill', 11)}</span>` : ''}
+              ${escapeHtml(p.name)}
+            </div>
+            <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr</div>
+          </div>
+          <span style="display:flex;gap:4px;align-items:center">
+            <span class="ovr-chip">${p.ovr}</span>
+            <span class="pot-chip">${p.pot}P</span>
+          </span>
+        </div>`).join('')}
+    </div>`;
+
   openModal(
-    `${escapeHtml(t.city)} ${escapeHtml(t.name)} (${t.w}-${t.l})`,
-    `<div style="margin-bottom:8px;font-size:11.5px">
-       Team OVR: <b style="color:var(--gold)">${Math.round(getTeamOVR(state, t))}</b> • Roster: <b>${t.roster.length + (t.id === state.player.teamId ? 1 : 0)}</b> • Payroll: <b style="color:${pay > LUXURY_TAX ? 'var(--red)' : 'var(--green)'}">$${fmt(pay)}</b>
-     </div>${picksHtml}${userRow}${rows}`,
-    `<button type="button" class="full-btn" data-action="close-modal">Close</button>`
+    `${escapeHtml(t.city)} ${escapeHtml(t.name)}`,
+    summaryHtml + picksHtml + userRow + rows,
+    '',
+    `${t.conf}ern Conference • ${t.w}-${t.l}`
   );
 }
 
 export function openExportModal(state) {
   const jsonText = exportStateJson(state);
   openModal(
-    'Export Save Backup (JSON)',
-    'Copy or download this JSON backup to restore your career on any device:',
-    `<textarea class="modal-textarea" id="exp-area" readonly>${escapeHtml(jsonText)}</textarea>
-     <div class="btn-row" style="margin-bottom:8px">
+    'Export Save Backup',
+    `<div style="margin-bottom:10px;color:var(--muted)">Copy or download this JSON backup to restore your career on any device.</div>
+     <textarea class="modal-textarea" id="exp-area" readonly>${escapeHtml(jsonText)}</textarea>`,
+    `<div class="btn-row">
        <button type="button" class="sec-btn" data-action="copy-export">Copy JSON</button>
-       <button type="button" class="full-btn" data-action="download-export">Download .json</button>
-     </div>
-     <button type="button" class="sec-btn" style="width:100%" data-action="close-modal">Close</button>`
+       <button type="button" class="full-btn" data-action="download-export">${icon('download', 15)} Download .json</button>
+     </div>`,
+    'JSON Career Archive'
   );
 }
 
 export function openImportModal() {
   openModal(
     'Import Save Backup',
-    'Paste a v4 JSON backup (or legacy v3 save code) below, or choose a .json file:',
-    `<input type="file" id="imp-file" accept=".json,application/json,text/plain" style="margin-bottom:8px;font-size:11.5px;color:var(--muted);width:100%" />
-     <textarea class="modal-textarea" id="imp-area" placeholder="Paste JSON backup or v3 save code here..."></textarea>
-     <div class="btn-row">
+    `<div style="margin-bottom:10px;color:var(--muted)">Paste a v4 JSON backup (or legacy v3 code) below, or choose a saved .json file.</div>
+     <input type="file" id="imp-file" accept=".json,application/json,text/plain" style="margin-bottom:10px;font-size:12px;color:var(--muted);width:100%" />
+     <textarea class="modal-textarea" id="imp-area" placeholder="Paste JSON backup or v3 save code here..."></textarea>`,
+    `<div class="btn-row">
        <button type="button" class="sec-btn" data-action="close-modal">Cancel</button>
-       <button type="button" class="full-btn" data-action="do-import">Load Save</button>
-     </div>`
+       <button type="button" class="full-btn" data-action="do-import">${icon('upload', 15)} Load Save</button>
+     </div>`,
+    'Restore Career Progress'
   );
 }
 
 export function openNewCareerModal() {
   openModal(
     'Start New Career?',
-    'This erases your current autosave and opens the Player Creator.',
+    '<div style="color:var(--muted)">This erases your current autosave and opens the Prospect Creator for a fresh rookie career.</div>',
     `<div class="btn-row">
        <button type="button" class="sec-btn" data-action="close-modal">Cancel</button>
-       <button type="button" class="sec-btn danger" data-action="reset-career">Reset & Create</button>
-     </div>`
+       <button type="button" class="sec-btn danger" data-action="reset-career">${icon('refresh', 15)} Reset & Create</button>
+     </div>`,
+    'Confirm Career Reset'
   );
 }
 
 export function openOfflineEarningsModal(brandName, hrs, earned) {
   openModal(
-    `${escapeHtml(brandName)} • Global Sales`,
-    `While you were away (${hrs.toFixed(1)} hrs), your label kept moving inventory.<br><br>
-     <div style="background:var(--surface-2);padding:12px;border-radius:10px;color:var(--text)">
-       💵 Net Profit Collected: <b style="color:var(--green)">+$${fmt(earned)}</b>
+    `${escapeHtml(brandName)} Sales`,
+    `<div style="color:var(--muted);margin-bottom:12px">While you were away (${hrs.toFixed(1)} hrs), your fashion label kept moving inventory across global flagships.</div>
+     <div class="fitness-metric" style="padding:12px 0;border-top:0.5px solid var(--hairline)">
+       <span class="fm-label">NET PROFIT COLLECTED</span>
+       <span class="fm-val green">+$${fmt(earned)}</span>
      </div>`,
-    `<button type="button" class="full-btn" data-action="close-modal">Collect</button>`
+    `<button type="button" class="full-btn" data-action="close-modal">Collect Earnings</button>`,
+    'Offline Brand Revenue'
   );
 }

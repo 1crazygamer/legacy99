@@ -18,6 +18,15 @@ import {
   getAttrCost
 } from '../engine/simEngine.js';
 import { ALL_STAR_GAME_DAY, getConfStandings } from '../engine/seasonFlow.js';
+import { previewDuoWorkout } from '../engine/tradeEngine.js';
+import {
+  icon,
+  ATTR_COLORS,
+  BADGE_CATEGORIES,
+  renderBadgeShieldSvg
+} from './icons.js';
+
+const ATTR_DISPLAY_ORDER = ['finishing', 'shooting', 'playmaking', 'perimDef', 'intDef', 'athleticism'];
 
 function renderLastGameStrip(box) {
   if (!box) return '';
@@ -25,8 +34,8 @@ function renderLastGameStrip(box) {
     return `
       <button type="button" class="last-game" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
         <span class="res-badge neutral">${escapeHtml(box.a.id)} ${box.a.score}-${box.b.score} ${escapeHtml(box.b.id)}</span>
-        <span style="color:var(--muted);font-size:11px;flex:1;text-align:right">${escapeHtml(box.label)}</span>
-        <span class="pill blue" style="font-size:9px;padding:2px 6px">BOX</span>
+        <span style="color:var(--muted);font-size:11.5px;flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)}</span>
+        <span style="color:var(--muted);display:inline-flex;align-items:center">${icon('chevronRight', 15)}</span>
       </button>`;
   }
 
@@ -34,22 +43,22 @@ function renderLastGameStrip(box) {
   const opS = box.userSide === 'A' ? box.b : box.a;
   const ul = myS.lines.find((x) => x.isUser);
   const won = myS.score > opS.score;
-  const lineTxt = ul ? `${ul.pts}P • ${ul.reb}R • ${ul.ast}A` : '';
+  const lineTxt = ul ? `${ul.pts} PTS • ${ul.reb} REB • ${ul.ast} AST` : '';
 
   return `
     <button type="button" class="last-game" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
-      <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score} vs ${escapeHtml(opS.id)}</span>
-      <span style="color:var(--muted);font-size:11px;flex:1;text-align:right">${lineTxt}</span>
-      <span class="pill blue" style="font-size:9px;padding:2px 6px">BOX</span>
+      <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score} ${escapeHtml(opS.id)}</span>
+      <span style="color:var(--text-2);font-size:11.5px;font-weight:600;flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${lineTxt}</span>
+      <span style="color:var(--muted);display:inline-flex;align-items:center">${icon('chevronRight', 15)}</span>
     </button>`;
 }
 
 function getBoxTypeBadge(type) {
   switch (type) {
-    case 'allstar': return `<span class="pill gold" style="font-size:8.5px;padding:1px 5px">ASG</span>`;
-    case 'playin': return `<span class="pill accent" style="font-size:8.5px;padding:1px 5px">PLAY-IN</span>`;
-    case 'playoff': return `<span class="pill red" style="font-size:8.5px;padding:1px 5px">PO</span>`;
-    case 'fiba': return `<span class="pill blue" style="font-size:8.5px;padding:1px 5px">FIBA</span>`;
+    case 'allstar': return `<span class="pill sm gold">ASG</span>`;
+    case 'playin': return `<span class="pill sm accent">PLAY-IN</span>`;
+    case 'playoff': return `<span class="pill sm red">PO</span>`;
+    case 'fiba': return `<span class="pill sm blue">FIBA</span>`;
     default: return '';
   }
 }
@@ -60,37 +69,43 @@ function renderAllStarView(state, ui) {
   const roster = activeConf === 'East' ? asg.east : asg.west;
 
   const statusHtml = asg.userSelected
-    ? `<div style="font-size:15px;font-weight:850;color:var(--gold);margin-bottom:4px">🌟 Selected as ${asg.userConf} All-Star ${asg.userStarter ? 'Starter' : 'Reserve'}!</div>
-       <div style="font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:10px">You earned a spot among the league's top 24 stars. Step onto the All-Star floor and chase All-Star Game MVP honors.</div>`
-    : `<div style="font-size:14.5px;font-weight:800;margin-bottom:4px">All-Star Break • Game 45/82</div>
-       <div style="font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:10px">You did not make the ${asg.year} All-Star roster this season. Sim & spectate the All-Star Game box score or jump straight into the second half.</div>`;
+    ? `<div style="font-size:18px;font-weight:850;letter-spacing:-0.02em;color:var(--gold);margin-bottom:4px">
+         ${asg.userConf} All-Star ${asg.userStarter ? 'Starter' : 'Reserve'}
+       </div>
+       <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:14px">
+         You earned a spot among the league's top 24 stars. Step onto the All-Star floor and chase All-Star Game MVP honors.
+       </div>`
+    : `<div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">All-Star Break • Game 45/82</div>
+       <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:14px">
+         You missed the ${asg.year} All-Star roster this season. Sim and spectate the showcase or jump straight into Game 46.
+       </div>`;
 
   const actionHtml = !asg.played
     ? (asg.userSelected
-        ? `<button type="button" class="full-btn" id="btn-sim-allstar" data-action="sim-allstar">Play ${asg.year} All-Star Game</button>`
+        ? `<button type="button" class="hero-sim-cta" id="btn-sim-allstar" data-action="sim-allstar">${icon('starFill', 16)} Play ${asg.year} All-Star Game</button>`
         : `<div class="btn-row">
-             <button type="button" class="full-btn" id="btn-sim-allstar" data-action="sim-allstar">Sim & Spectate ASG</button>
-             <button type="button" class="sec-btn" id="btn-resume-allstar" data-action="resume-allstar">Skip to Game 46</button>
+             <button type="button" class="full-btn team" id="btn-sim-allstar" data-action="sim-allstar">Sim & Spectate</button>
+             <button type="button" class="sec-btn" id="btn-resume-allstar" data-action="resume-allstar">Skip to G46</button>
            </div>`)
-    : `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px">
-         <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:850;margin-bottom:4px">
-           <span>EAST ${asg.eastScore} — ${asg.westScore} WEST</span>
-           <span class="pill gold">FINAL</span>
+    : `<div style="padding:12px 0;border-top:0.5px solid var(--hairline);border-bottom:0.5px solid var(--hairline);margin-bottom:12px">
+         <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--font-rounded);font-size:17px;font-weight:850;margin-bottom:4px">
+           <span>EAST ${asg.eastScore} – ${asg.westScore} WEST</span>
+           <span class="pill sm gold">FINAL</span>
          </div>
-         <div style="font-size:12px;color:var(--muted)">
-           All-Star MVP: <b style="color:${asg.userWonMvp ? 'var(--gold)' : 'var(--text)'}">${escapeHtml(asg.mvpName)}</b> (${escapeHtml(asg.mvpLine)})
+         <div style="font-size:12.5px;color:var(--muted)">
+           All-Star MVP: <b style="color:${asg.userWonMvp ? 'var(--gold)' : '#FFFFFF'}">${escapeHtml(asg.mvpName)}</b> (${escapeHtml(asg.mvpLine)})
          </div>
        </div>
        <div class="btn-row">
-         <button type="button" class="sec-btn" data-action="open-box" data-box-id="${escapeHtml(asg.boxId)}">View Box Score</button>
-         <button type="button" class="full-btn" id="btn-resume-allstar" data-action="resume-allstar">Resume Season (G46)</button>
+         <button type="button" class="sec-btn" data-action="open-box" data-box-id="${escapeHtml(asg.boxId)}">${icon('boxScore', 15)} Box Score</button>
+         <button type="button" class="full-btn" id="btn-resume-allstar" data-action="resume-allstar">Resume Season</button>
        </div>`;
 
   return `
-    <div class="allstar-banner">
+    <div class="card allstar-card">
       <div class="card-header">
-        <span class="pill gold">⭐ MID-SEASON BREAK</span>
-        <span class="pill blue">${asg.year} NBA ALL-STAR</span>
+        <span class="pill sm gold">${icon('starFill', 11)} MID-SEASON BREAK</span>
+        <span class="pill sm blue">${asg.year} ALL-STAR</span>
       </div>
       ${statusHtml}
       ${actionHtml}
@@ -100,22 +115,22 @@ function renderAllStarView(state, ui) {
       <div class="card-header">
         <span class="card-title">${activeConf}ern All-Stars (12)</span>
         <div style="display:flex;gap:5px">
-          <button type="button" class="pill ${activeConf === 'East' ? 'gold' : ''}" data-action="set-allstar-tab" data-conf="East">East</button>
-          <button type="button" class="pill ${activeConf === 'West' ? 'gold' : ''}" data-action="set-allstar-tab" data-conf="West">West</button>
+          <button type="button" class="pill sm ${activeConf === 'East' ? 'lime' : ''}" data-action="set-allstar-tab" data-conf="East">East</button>
+          <button type="button" class="pill sm ${activeConf === 'West' ? 'lime' : ''}" data-action="set-allstar-tab" data-conf="West">West</button>
         </div>
       </div>
       <div class="item-list">
         ${roster.map((p) => `
-          <div class="row-item alt ${p.isUser ? 'highlight' : ''}" style="padding:8px 10px">
+          <div class="row-item ${p.isUser ? 'highlight' : ''}">
             <div class="row-info">
               <div class="row-title">
                 ${escapeHtml(p.name)}
-                <span class="pill" style="font-size:9px">${escapeHtml(p.team)}</span>
-                <span class="pill ${p.starter ? 'gold' : ''}" style="font-size:9px">${p.starter ? 'STARTER' : 'RES'}</span>
+                <span class="pill sm">${escapeHtml(p.team)}</span>
+                <span class="pill sm ${p.starter ? 'gold' : ''}">${p.starter ? 'STARTER' : 'RES'}</span>
               </div>
               <div class="row-desc">${p.pos} • ${p.ppg.toFixed(1)} PPG • ${p.rpg.toFixed(1)} RPG • ${p.apg.toFixed(1)} APG</div>
             </div>
-            <span class="row-lvl">${p.ovr}</span>
+            <span class="ovr-chip">${p.ovr}</span>
           </div>`).join('')}
       </div>
     </div>`;
@@ -126,11 +141,11 @@ function renderPlayInMatchRow(match, tag, myTeamId) {
   const isMine = match.a === myTeamId || match.b === myTeamId;
   const done = !!match.winner;
   const scoreHtml = done
-    ? `<span style="font-weight:850;color:var(--gold)">${match.scoreA} - ${match.scoreB}</span>`
-    : `<span style="font-size:10px;color:var(--muted)">vs</span>`;
+    ? `<span style="font-family:var(--font-rounded);font-weight:850;color:var(--lime)">${match.scoreA} – ${match.scoreB}</span>`
+    : `<span style="font-size:11px;color:var(--muted)">vs</span>`;
   const boxBtn = match.boxId
-    ? `<button type="button" class="pill blue" style="font-size:9px;padding:2px 6px" data-action="open-box" data-box-id="${escapeHtml(match.boxId)}">BOX</button>`
-    : `<span class="pill" style="font-size:9px">${tag}</span>`;
+    ? `<button type="button" class="pill sm blue" data-action="open-box" data-box-id="${escapeHtml(match.boxId)}">BOX</button>`
+    : `<span class="pill sm">${tag}</span>`;
 
   return `
     <div class="series-box ${isMine ? 'mine' : ''}">
@@ -157,29 +172,29 @@ function renderPlayInView(state, lastBox) {
   })();
 
   const statusPill = pi.mySeed <= 6
-    ? `<span class="pill green">LOCKED #${pi.mySeed} SEED</span>`
-    : (userInCurrentStage ? `<span class="pill accent">WIN OR GO HOME</span>` : `<span class="pill">WATCHING</span>`);
+    ? `<span class="pill sm green">LOCKED #${pi.mySeed} SEED</span>`
+    : (userInCurrentStage ? `<span class="pill sm accent">WIN OR GO HOME</span>` : `<span class="pill sm">WATCHING</span>`);
 
   const stageLabel = pi.stage === 0 ? 'Opening Round (7v8 & 9v10)' : 'Elimination Round (#8 Seed Decider)';
 
   return `
-    <div class="playin-banner">
+    <div class="card playin-card">
       <div class="card-header">
-        <span class="card-title">NBA Play-In Tournament</span>
+        <span class="card-title">${icon('bolt', 13)} NBA Play-In Tournament</span>
         ${statusPill}
       </div>
-      <div style="font-size:13.5px;font-weight:800;margin-bottom:4px">${stageLabel}</div>
-      <div style="font-size:11.5px;color:var(--muted);line-height:1.4;margin-bottom:8px">
-        7v8 winner takes the <b>#7 seed</b>. 9v10 winner faces 7v8 loser for the <b>#8 seed</b>.
+      <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">${stageLabel}</div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:12px">
+        7v8 winner locks the <b style="color:#FFFFFF">#7 seed</b>. 9v10 winner faces 7v8 loser for the <b style="color:#FFFFFF">#8 seed</b>.
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px">
+      <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:4px">
         ${['East', 'West'].map((conf) => {
           const c = pi[conf];
           return `
             <div>
-              <div style="font-size:10px;font-weight:800;color:var(--muted);letter-spacing:0.08em;text-transform:uppercase;margin-bottom:4px">${conf}ern Conference ${c.seed7 ? `• #7: ${c.seed7}` : ''}</div>
-              <div class="item-list" style="gap:5px">
+              <div style="font-size:10px;font-weight:800;color:var(--muted);letter-spacing:0.08em;text-transform:uppercase;margin-bottom:6px">${conf}ern Conference ${c.seed7 ? `• #7: ${c.seed7}` : ''}</div>
+              <div class="item-list" style="gap:6px">
                 ${renderPlayInMatchRow(c.g78, '7v8', mt.id)}
                 ${renderPlayInMatchRow(c.g910, '9v10', mt.id)}
                 ${c.g8Seed ? renderPlayInMatchRow(c.g8Seed, '#8 SEED', mt.id) : ''}
@@ -191,11 +206,11 @@ function renderPlayInView(state, lastBox) {
       ${renderLastGameStrip(lastBox)}
 
       <div class="sim-grid-2">
-        <button type="button" class="sim-btn accent-fill" id="btn-sim-playin-next" data-action="sim-playin" data-mode="next">
-          ${userInCurrentStage ? 'Play Next Play-In Game' : 'Sim Play-In Round'}
+        <button type="button" class="sim-pill accent-fill" id="btn-sim-playin-next" data-action="sim-playin" data-mode="next">
+          ${userInCurrentStage ? 'Play Play-In Game' : 'Sim Round'}
         </button>
-        <button type="button" class="sim-btn primary" id="btn-sim-playin-all" data-action="sim-playin" data-mode="all">
-          Sim Play-In → Playoffs
+        <button type="button" class="sim-pill primary" id="btn-sim-playin-all" data-action="sim-playin" data-mode="all">
+          Sim to Playoffs
         </button>
       </div>
     </div>`;
@@ -208,38 +223,47 @@ function renderOffseasonView(state) {
   const ovr = getPlayerOVR(state);
 
   if (os.step === 'fiba_invite') {
+    const cleanAwards = (os.awardsWon || []).map((a) => a.replace(/[^\x20-\x7E]/g, '').trim()).filter(Boolean);
     return `
-      <div class="card" style="border-color:rgba(229,192,123,0.42)">
+      <div class="card">
         <div class="card-header">
-          <span class="card-title">${state.seasonYear} Season Recap</span>
-          <span class="pill gold">Season ${state.seasonNum}</span>
+          <span class="card-title">${icon('trophy', 13)} ${state.seasonYear} Season Recap</span>
+          <span class="pill sm gold">Season ${state.seasonNum}</span>
         </div>
-        <div style="font-size:12.5px;line-height:1.7">
-          🏆 <b>NBA Champions:</b> ${escapeHtml(os.champName)}<br>
-          🏅 <b>League MVP:</b> ${escapeHtml(os.mvpName)}<br>
-          🌟 <b>Your Honors:</b> ${os.awardsWon.length ? os.awardsWon.join(' • ') : 'None yet — keep grinding!'}
+        <div class="fitness-grid-2" style="margin-bottom:10px">
+          <div class="fitness-metric">
+            <span class="fm-label">NBA CHAMPIONS</span>
+            <span class="fm-val sm gold">${escapeHtml(os.champName)}</span>
+          </div>
+          <div class="fitness-metric">
+            <span class="fm-label">LEAGUE MVP</span>
+            <span class="fm-val sm sky">${escapeHtml(os.mvpName)}</span>
+          </div>
+        </div>
+        <div style="padding-top:10px;border-top:0.5px solid var(--hairline);font-size:12.5px;color:var(--muted)">
+          Your Honors: <b style="color:#FFFFFF">${cleanAwards.length ? escapeHtml(cleanAwards.join(' • ')) : 'None yet — keep grinding!'}</b>
         </div>
       </div>
 
-      <div class="fiba-banner">
+      <div class="card fiba-card">
         <div class="card-header">
-          <span class="pill blue">🌍 INTERNATIONAL BASKETBALL</span>
-          <span class="pill gold">${escapeHtml(os.fibaEvent)}</span>
+          <span class="pill sm blue">${icon('globe', 12)} INTERNATIONAL</span>
+          <span class="pill sm gold">${escapeHtml(os.fibaEvent)}</span>
         </div>
         ${os.invitedFiba ? `
-          <div style="font-size:15px;font-weight:850;margin-bottom:5px">${c.flag} Team ${escapeHtml(c.name)} Call-Up!</div>
-          <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:12px">
-            Your national federation selected you for the <b>${escapeHtml(os.fibaEvent)}</b>. Compete for Gold Medals, FIBA MVP, and massive global fans.
+          <div style="font-size:18px;font-weight:850;letter-spacing:-0.02em;margin-bottom:5px">${c.flag} Team ${escapeHtml(c.name)} Call-Up</div>
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:14px">
+            Your national federation selected you for the <b style="color:#FFFFFF">${escapeHtml(os.fibaEvent)}</b>. Compete for Gold Medals, FIBA MVP, and massive global fans.
           </div>
           <div class="btn-row">
-            <button type="button" class="full-btn blue" id="btn-accept-fiba" data-action="accept-fiba">Represent ${c.flag} ${escapeHtml(c.name)}</button>
-            <button type="button" class="sec-btn" id="btn-decline-fiba" data-action="decline-fiba">Skip & Train (+130 TP)</button>
+            <button type="button" class="full-btn blue" id="btn-accept-fiba" data-action="accept-fiba">Play for ${c.flag} ${escapeHtml(c.name)}</button>
+            <button type="button" class="sec-btn" id="btn-decline-fiba" data-action="decline-fiba">Train (+130 TP)</button>
           </div>` : `
-          <div style="font-size:14px;font-weight:800;margin-bottom:4px">${c.flag} Not Selected for Team ${escapeHtml(c.name)}</div>
-          <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:12px">
-            Team ${escapeHtml(c.name)} requires <b>${c.callOvr}+ OVR</b> for international selection (Current: ${ovr} OVR). Use the summer to hit the lab!
+          <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:5px">${c.flag} Not Selected for ${escapeHtml(c.name)}</div>
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:14px">
+            Team ${escapeHtml(c.name)} requires <b style="color:#FFFFFF">${c.callOvr}+ OVR</b> for international selection (Current: ${ovr} OVR). Hit the summer lab!
           </div>
-          <button type="button" class="full-btn" id="btn-decline-fiba" data-action="decline-fiba">Summer Workout (+130 TP) & Continue</button>`}
+          <button type="button" class="full-btn" id="btn-decline-fiba" data-action="decline-fiba">Summer Workout (+130 TP)</button>`}
       </div>`;
   }
 
@@ -247,35 +271,36 @@ function renderOffseasonView(state) {
     const f = os.fiba;
     const stages = ['Group Game 1', 'Group Game 2', 'Quarterfinal', 'Semifinal', f.eliminated ? 'Bronze Medal Game' : 'Gold Medal Game', 'Tournament Complete'];
     const nextOpp = f.teams.find((t) => t.id === f.oppOrder[Math.min(f.stage, f.oppOrder.length - 1)]) || f.teams[1];
+    const cleanMedal = (f.medal || '').replace(/[^\x20-\x7E]/g, '').trim();
 
     return `
-      <div class="fiba-banner">
+      <div class="card fiba-card">
         <div class="card-header">
-          <span class="pill blue">${f.teams[0].flag} ${escapeHtml(f.event)}</span>
-          <span class="pill gold">${f.w}-${f.l} • ${stages[Math.min(f.stage, 5)]}</span>
+          <span class="pill sm blue">${f.teams[0].flag} ${escapeHtml(f.event)}</span>
+          <span class="pill sm gold">${f.w}-${f.l} • ${stages[Math.min(f.stage, 5)]}</span>
         </div>
-        <div style="font-size:12.5px;margin-bottom:10px">
+        <div style="font-size:15px;font-weight:750;margin-bottom:12px">
           ${f.stage < 5
-            ? `Next Matchup: <b>${escapeHtml(f.teams[0].fullName)}</b> vs <b>${escapeHtml(nextOpp.fullName)}</b>`
-            : `<b>Final Result:</b> <span style="color:var(--gold)">${escapeHtml(f.medal)}</span> (${(f.ptsTot / Math.max(1, f.gp)).toFixed(1)} PPG)`}
+            ? `${escapeHtml(f.teams[0].fullName)} <span style="color:var(--muted);font-weight:500">vs</span> ${escapeHtml(nextOpp.fullName)}`
+            : `Final Result: <span style="color:var(--gold)">${escapeHtml(cleanMedal)}</span> (${(f.ptsTot / Math.max(1, f.gp)).toFixed(1)} PPG)`}
         </div>
         ${f.stage < 5 ? `
           <div class="btn-row">
-            <button type="button" class="sim-btn blue-fill" id="btn-fiba-next" data-action="sim-fiba" data-rest="false">Sim Next Game</button>
-            <button type="button" class="sim-btn" id="btn-fiba-all" data-action="sim-fiba" data-rest="true">Sim Tournament</button>
+            <button type="button" class="full-btn blue" id="btn-fiba-next" data-action="sim-fiba" data-rest="false">${icon('play', 14)} Sim Next Game</button>
+            <button type="button" class="sec-btn" id="btn-fiba-all" data-action="sim-fiba" data-rest="true">Sim Tournament</button>
           </div>` : `
-          <button type="button" class="full-btn" id="btn-fiba-continue" data-action="proceed-draft">Continue to NBA Draft & Free Agency</button>`}
+          <button type="button" class="full-btn" id="btn-fiba-continue" data-action="proceed-draft">Continue to Draft & Free Agency</button>`}
       </div>
 
       <div class="card">
-        <div class="card-header"><span class="card-title">Tournament Results (Tap for Box Score)</span></div>
+        <div class="card-header"><span class="card-title">${icon('boxScore', 13)} Tournament Box Scores</span></div>
         ${f.logs.length === 0
-          ? `<div style="font-size:12px;color:var(--muted)">Sim your first FIBA game above.</div>`
+          ? `<div style="font-size:12.5px;color:var(--muted)">Sim your first FIBA game above to log box scores.</div>`
           : `<div class="item-list">${f.logs.map((l) => `
-              <button type="button" class="last-game" style="margin-top:0" data-action="open-box" data-box-id="${escapeHtml(l.boxId)}">
+              <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(l.boxId)}">
                 <span class="res-badge ${l.won ? 'win' : 'loss'}">${l.won ? 'W' : 'L'} ${escapeHtml(l.score)}</span>
-                <span style="flex:1;font-size:11.5px;margin-left:4px">${escapeHtml(l.label)} vs ${escapeHtml(l.opp)}</span>
-                <span style="color:var(--gold);font-size:11px;font-weight:700">${escapeHtml(l.line)}</span>
+                <span style="flex:1;font-size:12px;margin-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(l.label)} vs ${escapeHtml(l.opp)}</span>
+                <span style="color:var(--gold);font-size:11.5px;font-weight:750">${escapeHtml(l.line)}</span>
               </button>`).join('')}</div>`}
       </div>`;
   }
@@ -287,29 +312,29 @@ function renderOffseasonView(state) {
 
   return `
     ${os.fibaSummary ? `
-      <div class="card" style="border-color:rgba(96,165,250,0.4)">
-        <div class="card-title" style="margin-bottom:4px">Summer International Report</div>
-        <div style="font-size:12px;color:var(--text)">${escapeHtml(os.fibaSummary)}</div>
+      <div class="card fiba-card">
+        <div class="card-title" style="margin-bottom:5px">${icon('globe', 13)} Summer International Report</div>
+        <div style="font-size:13px;color:#FFFFFF;line-height:1.45">${escapeHtml(os.fibaSummary.replace(/[^\x20-\x7E]/g, '').trim())}</div>
       </div>` : ''}
 
     ${myTeamPicks.length > 0 ? `
-      <div class="card" style="border-color:rgba(229,192,123,0.4)">
+      <div class="card">
         <div class="card-header">
-          <span class="card-title">${p.teamId} Draft Selections</span>
-          <span class="pill gold">${myTeamPicks.length} Owned Pick(s)</span>
+          <span class="card-title">${icon('ticket', 13)} ${p.teamId} Draft Selections</span>
+          <span class="pill sm gold">${myTeamPicks.length} Owned</span>
         </div>
         <div class="item-list">
           ${myTeamPicks.map((d) => `
-            <div class="row-item alt" style="padding:8px 10px">
+            <div class="row-item">
               <div class="row-info">
                 <div class="row-title">
-                  <span style="color:var(--gold)">#${d.pick} (R${d.round})</span>
+                  <span style="color:var(--gold);font-family:var(--font-rounded)">#${d.pick}</span>
                   ${escapeHtml(d.player.name)}
-                  ${d.viaTrade ? `<span class="pill blue" style="font-size:9px">via ${d.origTeamId}</span>` : ''}
+                  ${d.viaTrade ? `<span class="pill sm blue">via ${d.origTeamId}</span>` : ''}
                 </div>
-                <div class="row-desc">${d.player.pos} • Age 19 • Joins ${escapeHtml(d.ownerTeamName)}</div>
+                <div class="row-desc">${d.player.pos} • Round ${d.round} • Age 19 • ${escapeHtml(d.ownerTeamName)}</div>
               </div>
-              <span style="display:flex;gap:4px"><span class="row-lvl">${d.player.ovr}</span><span class="row-pot">${d.player.pot}P</span></span>
+              <span style="display:flex;gap:4px"><span class="ovr-chip">${d.player.ovr}</span><span class="pot-chip">${d.player.pot}P</span></span>
             </div>`).join('')}
         </div>
       </div>` : ''}
@@ -318,21 +343,21 @@ function renderOffseasonView(state) {
       <div class="card">
         <div class="card-header">
           <span class="card-title">${state.seasonYear} NBA Draft Top 10</span>
-          <span class="pill blue">Owned Picks Order</span>
+          <span class="pill sm blue">Owned Picks</span>
         </div>
         <div class="item-list">
           ${topLottery.map((d) => `
-            <div class="row-item alt ${d.ownerTeamId === p.teamId ? 'highlight' : ''}" style="padding:8px 10px">
+            <div class="row-item ${d.ownerTeamId === p.teamId ? 'highlight' : ''}">
               <div class="row-info">
                 <div class="row-title">
-                  <span style="color:var(--gold)">#${d.pick}</span>
+                  <span style="color:var(--gold);font-family:var(--font-rounded)">#${d.pick}</span>
                   ${escapeHtml(d.player.name)}
-                  <span class="pill">${d.ownerTeamId}</span>
-                  ${d.viaTrade ? `<span class="pill blue" style="font-size:9px">via ${d.origTeamId}</span>` : ''}
+                  <span class="pill sm">${d.ownerTeamId}</span>
+                  ${d.viaTrade ? `<span class="pill sm blue">via ${d.origTeamId}</span>` : ''}
                 </div>
-                <div class="row-desc">${d.player.pos} • Age 19 • Drafted by ${escapeHtml(d.ownerTeamName)}</div>
+                <div class="row-desc">${d.player.pos} • Age 19 • ${escapeHtml(d.ownerTeamName)}</div>
               </div>
-              <span style="display:flex;gap:4px"><span class="row-lvl">${d.player.ovr}</span><span class="row-pot">${d.player.pot}P</span></span>
+              <span style="display:flex;gap:4px"><span class="ovr-chip">${d.player.ovr}</span><span class="pot-chip">${d.player.pot}P</span></span>
             </div>`).join('')}
         </div>
       </div>` : ''}
@@ -341,26 +366,31 @@ function renderOffseasonView(state) {
       <div class="card">
         <div class="card-header">
           <span class="card-title">Free Agency • Choose Your Deal</span>
-          <span class="pill accent">Contract Expired</span>
+          <span class="pill sm accent">Contract Expired</span>
         </div>
         <div class="item-list">
           ${os.offers.map((o, i) => `
-            <div class="row-item alt">
+            <div class="row-item">
               <div class="row-info">
-                <div class="row-title">${escapeHtml(o.teamName)} ${o.isIncumbent ? '<span class="pill gold">Re-Sign</span>' : ''}</div>
-                <div class="row-desc">Team OVR: <b>${o.teamOvr}</b> • ${o.years} yrs / <b style="color:var(--green)">$${fmt(o.annual)}/yr</b></div>
+                <div class="row-title">
+                  ${escapeHtml(o.teamName)}
+                  ${o.isIncumbent
+                    ? '<span class="pill sm gold">Bird Rights</span>'
+                    : (o.capTag ? `<span class="pill sm green">${escapeHtml(o.capTag)}</span>` : '')}
+                </div>
+                <div class="row-desc">Team OVR <b style="color:#FFFFFF">${o.teamOvr}</b> • ${o.years} yrs • <b style="color:var(--green)">$${fmt(o.annual)}/yr</b></div>
               </div>
-              <button type="button" class="buy-btn gold-btn" data-action="accept-offer" data-idx="${i}">Sign</button>
+              <button type="button" class="buy-btn lime-btn" data-action="accept-offer" data-idx="${i}">Sign</button>
             </div>`).join('')}
         </div>
       </div>` : `
       <div class="card">
         <div class="card-header">
           <span class="card-title">Tip-Off ${state.seasonYear}-${String(state.seasonYear + 1).slice(2)}</span>
-          <span class="pill green">${p.contract.yearsLeft} yr(s) left</span>
+          <span class="pill sm green">${p.contract.yearsLeft} yr(s) left</span>
         </div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.45">
-          All 30 full 13-man rosters will process NBA 2K-style OVR/POT development, prime plateaus, gentle veteran regression, draft rookies, and fresh future draft picks.
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;line-height:1.45">
+          All 30 franchises will process NBA 2K-style progression, Second Apron Free Agency movement, drafted rookies, and fresh 3-year draft picks.
         </div>
         <button type="button" class="full-btn" id="btn-start-next-season" data-action="start-next-season">Start Next NBA Season</button>
       </div>`}`;
@@ -378,13 +408,13 @@ export function renderCareerView(state, ui) {
   const seed = getConfStandings(state, mt.conf).findIndex((t) => t.id === mt.id) + 1;
   const lastBox = state.gameLogs[0] || null;
 
-  // Dilemma banner
+  // Career Decision Card
   let dilemmaHTML = '';
   if (state.pendingDilemma) {
     const d = DILEMMAS[state.pendingDilemma.idx];
     dilemmaHTML = `
-      <div class="decision-card">
-        <div class="decision-tag">⚡ ${escapeHtml(d.tag)}</div>
+      <div class="card dilemma-card">
+        <div class="decision-tag">${icon('bolt', 13)} ${escapeHtml(d.tag)}</div>
         <div class="decision-text">${escapeHtml(d.text)}</div>
         <div class="decision-actions">
           <button type="button" class="dec-btn" data-action="resolve-dilemma" data-choice="a">
@@ -399,7 +429,7 @@ export function renderCareerView(state, ui) {
       </div>`;
   }
 
-  // Primary phase panel
+  // Primary Phase Card
   let simPanel = '';
   if (state.phase === 'allstar' && state.allStar) {
     simPanel = renderAllStarView(state, ui);
@@ -410,151 +440,212 @@ export function renderCareerView(state, ui) {
     const fgPct = p.seasonStats.fga > 0 ? ((p.seasonStats.fgm / p.seasonStats.fga) * 100).toFixed(1) : '0.0';
     const seedTone = seed <= 6 ? 'green' : (seed <= 10 ? 'accent' : 'red');
     const milestoneTxt = !state.allStarDone && state.gameDay < ALL_STAR_GAME_DAY
-      ? `All-Star Break in ${ALL_STAR_GAME_DAY - state.gameDay}G`
+      ? `All-Star in ${ALL_STAR_GAME_DAY - state.gameDay}G`
       : `${82 - state.gameDay}G to Play-In`;
 
-    simPanel = `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">${escapeHtml(mt.city)} ${escapeHtml(mt.name)} • Game ${state.gameDay}/82</span>
-          <span class="pill ${seedTone}" id="career-seed-pill">#${seed} ${mt.conf} (${mt.w}-${mt.l})</span>
+    // Quick Duo Workout summary card (like reference mockup)
+    const duoPartnerId = mt.roster.some((r) => r.id === ui.duoPartnerId) ? ui.duoPartnerId : (mt.roster[0]?.id || '');
+    const duoPrev = previewDuoWorkout(state, duoPartnerId);
+    const duoQuickCard = duoPrev ? `
+      <button type="button" class="duo-quick-card" data-action="jump-duo">
+        <div class="duo-quick-left">
+          <div class="duo-quick-kicker">
+            DUO WORKOUT • ${duoPrev.cooldown === 0 ? '<span style="color:var(--green)">READY</span>' : `${duoPrev.cooldown}G COOLDOWN`}
+          </div>
+          <div class="duo-quick-title">${escapeHtml(duoPrev.teammate.name)} <span style="color:var(--muted);font-weight:600">(${duoPrev.teammate.pos} • ${duoPrev.teammate.ovr} OVR)</span></div>
+          <div class="duo-quick-sub">
+            <span style="color:var(--green)">+${duoPrev.tpGain} TP</span> • POT ${duoPrev.teammate.pot} • ${escapeHtml(duoPrev.focus.label)}
+          </div>
         </div>
-        <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);gap:6px;flex-wrap:wrap">
-          <span>Team: <b style="color:var(--text)">${Math.round(getTeamOVR(state, mt))}</b> • Chem: <b style="color:var(--text)">${Math.round(state.chemistry)}%</b></span>
-          <span><b style="color:var(--gold)">${mpg} MPG</b> • FG: <b style="color:var(--text)">${fgPct}%</b> • ${milestoneTxt}</span>
+        <span style="color:var(--muted);display:inline-flex">${icon('chevronRight', 18)}</span>
+      </button>` : '';
+
+    simPanel = `
+      <div class="card hero-card">
+        <div class="hero-kicker">
+          <span>GAME ${Math.min(82, state.gameDay + 1)} OF 82 • REGULAR SEASON</span>
+          <span class="pill sm ${seedTone}" id="career-seed-pill">#${seed} ${mt.conf} (${mt.w}-${mt.l})</span>
+        </div>
+        <h2 class="hero-title">${escapeHtml(mt.city)} ${escapeHtml(mt.name)}</h2>
+        <div class="hero-meta-line">
+          <span>Team <b>${Math.round(getTeamOVR(state, mt))}</b> • Chem <b>${Math.round(state.chemistry)}%</b></span>
+          <span><b style="color:var(--team-primary)">${mpg} MPG</b> • FG <b>${fgPct}%</b> • ${milestoneTxt}</span>
         </div>
         <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+
+        <button type="button" class="hero-sim-cta" id="btn-sim-1" data-action="sim-games" data-count="1">
+          ${icon('play', 14)} SIM NEXT GAME
+        </button>
+        <div class="sim-secondary-row">
+          <button type="button" class="sim-pill" id="btn-sim-5" data-action="sim-games" data-count="5">+5G</button>
+          <button type="button" class="sim-pill" id="btn-sim-15" data-action="sim-games" data-count="15">+15G</button>
+          <button type="button" class="sim-pill" id="btn-sim-season" data-action="sim-games" data-count="82">SEASON</button>
+        </div>
+
+        <div class="fitness-grid-4">
+          <div class="fitness-metric center">
+            <span class="fm-label">PPG</span>
+            <span class="fm-val lime" id="stat-ppg">${(p.seasonStats.pts / g).toFixed(1)}</span>
+          </div>
+          <div class="fitness-metric center">
+            <span class="fm-label">RPG</span>
+            <span class="fm-val purple" id="stat-rpg">${(p.seasonStats.reb / g).toFixed(1)}</span>
+          </div>
+          <div class="fitness-metric center">
+            <span class="fm-label">APG</span>
+            <span class="fm-val amber" id="stat-apg">${(p.seasonStats.ast / g).toFixed(1)}</span>
+          </div>
+          <div class="fitness-metric center">
+            <span class="fm-label">/ GAME</span>
+            <span class="fm-val sm green" id="stat-pay" style="padding-top:3px">+$${fmt(getNetPayPerGame(state))}</span>
+          </div>
+        </div>
+
         ${renderLastGameStrip(lastBox)}
-        <div class="avg-grid">
-          <div class="avg-cell"><div class="avg-val" id="stat-ppg">${(p.seasonStats.pts / g).toFixed(1)}</div><div class="avg-lbl">PPG</div></div>
-          <div class="avg-cell"><div class="avg-val" id="stat-rpg">${(p.seasonStats.reb / g).toFixed(1)}</div><div class="avg-lbl">RPG</div></div>
-          <div class="avg-cell"><div class="avg-val" id="stat-apg">${(p.seasonStats.ast / g).toFixed(1)}</div><div class="avg-lbl">APG</div></div>
-          <div class="avg-cell"><div class="avg-val" id="stat-pay">+$${fmt(getNetPayPerGame(state))}</div><div class="avg-lbl">/ GAME</div></div>
-        </div>
-        <div class="sim-grid">
-          <button type="button" class="sim-btn primary" id="btn-sim-1" data-action="sim-games" data-count="1">+1G</button>
-          <button type="button" class="sim-btn" id="btn-sim-5" data-action="sim-games" data-count="5">+5G</button>
-          <button type="button" class="sim-btn" id="btn-sim-15" data-action="sim-games" data-count="15">+15G</button>
-          <button type="button" class="sim-btn" id="btn-sim-season" data-action="sim-games" data-count="82">Season</button>
-        </div>
-      </div>`;
+      </div>
+      ${duoQuickCard}`;
   } else if (state.phase === 'playoffs' && state.playoffs) {
     const rNames = ['First Round', 'Conference Semis', 'Conference Finals', 'NBA FINALS'];
     const po = state.playoffs;
     const mySer = po.series.find((x) => x.a === mt.id || x.b === mt.id);
     simPanel = `
-      <div class="card" style="border-color:rgba(249,115,22,0.45)">
+      <div class="card playoff-card">
         <div class="card-header">
-          <span class="card-title">NBA Playoffs • ${rNames[po.round]}</span>
-          <span class="pill accent">${mySer ? 'IN CONTENTION' : 'WATCHING'}</span>
+          <span class="card-title">${icon('trophy', 13)} NBA Playoffs • ${rNames[po.round]}</span>
+          <span class="pill sm ${mySer ? 'red' : ''}">${mySer ? 'IN CONTENTION' : 'WATCHING'}</span>
         </div>
         ${mySer ? `
-          <div style="font-size:15px;font-weight:850;margin-bottom:4px">
-            (${mySer.sa}) ${mySer.a} ${mySer.wa} — ${mySer.wb} ${mySer.b} (${mySer.sb})
+          <div style="font-family:var(--font-rounded);font-size:20px;font-weight:900;letter-spacing:-0.02em;margin-bottom:4px">
+            (${mySer.sa}) ${mySer.a} <span style="color:var(--lime)">${mySer.wa} – ${mySer.wb}</span> ${mySer.b} (${mySer.sb})
           </div>` : `
-          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Eliminated from Playoffs. Sim forward to enter Offseason & FIBA.</div>`}
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">Eliminated from Playoffs. Sim forward to enter Offseason & FIBA.</div>`}
         ${renderLastGameStrip(lastBox)}
         <div class="sim-grid-3">
-          <button type="button" class="sim-btn accent-fill" id="btn-po-game" data-action="sim-playoff" data-mode="game">Sim Game</button>
-          <button type="button" class="sim-btn" id="btn-po-round" data-action="sim-playoff" data-mode="round">Sim Round</button>
-          <button type="button" class="sim-btn" id="btn-po-all" data-action="sim-playoff" data-mode="all">Sim All</button>
+          <button type="button" class="sim-pill primary" id="btn-po-game" data-action="sim-playoff" data-mode="game">Sim Game</button>
+          <button type="button" class="sim-pill" id="btn-po-round" data-action="sim-playoff" data-mode="round">Sim Round</button>
+          <button type="button" class="sim-pill" id="btn-po-all" data-action="sim-playoff" data-mode="all">Sim All</button>
         </div>
       </div>`;
   }
 
-  // Career Subtabs: Train | Badges | Box Logs
+  // iOS Segmented Control: Train | Badges | Box Logs
   const bFx = getAllBadgeEffects(p.attrs);
   const subBar = `
     <div class="subtabs">
-      <button type="button" class="subtab-btn ${ui.careerSub === 'train' ? 'active' : ''}" id="sub-train" data-action="set-career-sub" data-sub="train">Train</button>
+      <button type="button" class="subtab-btn ${ui.careerSub === 'train' ? 'active' : ''}" id="sub-train" data-action="set-career-sub" data-sub="train">Attributes</button>
       <button type="button" class="subtab-btn ${ui.careerSub === 'badges' ? 'active' : ''}" id="sub-badges" data-action="set-career-sub" data-sub="badges">Badges (${bFx.unlockedCount}/${BADGES.length})</button>
       <button type="button" class="subtab-btn ${ui.careerSub === 'gamelog' ? 'active' : ''}" id="sub-gamelog" data-action="set-career-sub" data-sub="gamelog">Box Logs (${state.gameLogs.length})</button>
     </div>`;
 
   let subBody = '';
   if (ui.careerSub === 'train') {
+    const orderedAttrs = ATTR_DISPLAY_ORDER
+      .map((k) => ATTR_META.find((m) => m.k === k))
+      .filter(Boolean);
+
     subBody = `
       <div class="card">
         <div class="card-header">
-          <span class="card-title">Skill Development (${escapeHtml(p.archetype)})</span>
-          <span class="pill blue">${fmt(state.tp)} TP Available</span>
+          <span class="card-title">${icon('sliders', 13)} 2K27 Attributes • ${escapeHtml(p.archetype)}</span>
+          <span class="pill sm blue">${fmt(state.tp)} TP</span>
         </div>
-        <div class="item-list">
-          ${ATTR_META.map((m) => {
+        <div class="attr-list">
+          ${orderedAttrs.map((m) => {
             const v = p.attrs[m.k];
             const c = getAttrCost(state, m.k);
             const max = v >= 99;
             const locked = state.tp < c.tp || state.cash < c.cash;
             const duoProg = (p.skillProgress && p.skillProgress[m.k]) || 0;
+            const col = ATTR_COLORS[m.k] || { hex: '#38BDF8', label: m.label };
+            const pctWidth = Math.min(100, Math.max(4, (v / 99) * 100));
+            const linkedBadges = BADGES.filter((b) => b.attr === m.k).slice(0, 2);
+
             return `
-              <div class="row-item alt">
-                <div class="row-info">
-                  <div class="row-title">
-                    ${escapeHtml(m.label)}
-                    <span class="row-lvl">${v}</span>
-                    ${!max && duoProg > 0 ? `<span class="row-pot">Duo ${duoProg}%</span>` : ''}
+              <div class="attr-row">
+                <div class="attr-main">
+                  <div class="attr-top-line">
+                    <div class="attr-label-group">
+                      <span class="attr-name" style="color:${col.hex}">${escapeHtml(m.label)}</span>
+                      <span class="attr-rating" style="color:#FFFFFF">(${v})</span>
+                    </div>
+                    ${!max && duoProg > 0 ? `<span class="attr-duo-tag">Duo ${duoProg}%</span>` : ''}
                   </div>
-                  <div class="row-desc">${escapeHtml(m.desc)}</div>
+                  <div class="attr-bar-wrap">
+                    <div class="attr-bar-track">
+                      <div class="attr-bar-fill" style="width:${pctWidth}%;background:${col.hex}">
+                        <span class="attr-cap-marker"></span>
+                      </div>
+                    </div>
+                    ${linkedBadges.length > 0 ? `
+                      <div class="attr-mini-shields">
+                        ${linkedBadges.map((b) => {
+                          const t = getBadgeTier(b, p.attrs);
+                          return `<button type="button" class="mini-shield-btn" data-action="open-badge" data-badge-id="${b.id}" title="${escapeHtml(b.name)} (${TIER_NAMES[t]})">${renderBadgeShieldSvg(b.id, t, 22)}</button>`;
+                        }).join('')}
+                      </div>` : ''}
+                  </div>
                 </div>
                 ${max
-                  ? `<button type="button" class="buy-btn owned" disabled>MAX</button>`
-                  : `<button type="button" class="buy-btn" data-action="buy-attr" data-attr="${m.k}" ${locked ? 'disabled' : ''}>${fmt(c.tp)} TP<br><span style="font-weight:600;opacity:0.85">$${fmt(c.cash)}</span></button>`}
+                  ? `<button type="button" class="upgrade-pill maxed" disabled>MAX</button>`
+                  : `<button type="button" class="upgrade-pill" data-action="buy-attr" data-attr="${m.k}" ${locked ? 'disabled' : ''}>${fmt(c.tp)} TP<span class="sub-cost">$${fmt(c.cash)}</span></button>`}
               </div>`;
           }).join('')}
         </div>
       </div>`;
   } else if (ui.careerSub === 'badges') {
-    const attrShort = { shooting: 'SHO', finishing: 'FIN', playmaking: 'PLY', perimDef: 'PDEF', intDef: 'IDEF', athleticism: 'ATH' };
     subBody = `
       <div class="card">
         <div class="card-header">
-          <span class="card-title">2K Badge Loadout</span>
-          <span class="pill ice">${bFx.legendCount} Legend</span>
+          <span class="card-title">${icon('shield', 13)} 2K27 Shield Loadout</span>
+          <span class="pill sm ${bFx.legendCount > 0 ? 'accent' : 'purple'}">${bFx.legendCount} Legend</span>
         </div>
-        <div style="font-size:11px;color:var(--muted);margin-bottom:10px">
-          Badges auto-unlock from attributes (Bronze → Silver → Gold → HOF → Legend) and directly buff box scores & team wins.
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;line-height:1.4">
+          Tap any shield crest to inspect requirements and live game buffs. Tiers scale from Bronze to Hall of Fame & Legend.
         </div>
-        <div class="badge-grid">
-          ${BADGES.map((b) => {
-            const tier = getBadgeTier(b, p.attrs);
-            const nextIdx = tier < 5 ? tier : null;
-            let nextTxt = 'MAX TIER REACHED';
-            if (nextIdx !== null) {
-              nextTxt = `Next (${TIER_NAMES[nextIdx + 1]}): ${attrShort[b.attr]} ${b.req[nextIdx]}`;
-              if (b.attr2 && nextIdx >= 3) {
-                nextTxt += ` + ${attrShort[b.attr2]} ${nextIdx === 4 ? b.req2 : b.req2 - 6}`;
-              }
-            }
-            return `
-              <div class="badge-card ${tier > 0 ? 'unlocked' : ''} ${tier === 5 ? 'legend' : ''}">
-                <div class="badge-top">
-                  <span class="badge-cat">${escapeHtml(b.cat)}</span>
-                  <span class="tier-badge tier-${tier}">${TIER_NAMES[tier]}</span>
-                </div>
-                <div class="badge-name">${escapeHtml(b.name)}</div>
-                <div class="badge-req">${escapeHtml(b.desc)}</div>
-                <div class="badge-req" style="color:${tier === 5 ? 'var(--gold)' : 'var(--blue)'};font-weight:700">${nextTxt}</div>
-              </div>`;
-          }).join('')}
-        </div>
+        ${BADGE_CATEGORIES.map((cat) => {
+          const items = BADGES.filter((b) => b.cat === cat.key);
+          if (items.length === 0) return '';
+          const unlockedInCat = items.filter((b) => getBadgeTier(b, p.attrs) > 0).length;
+          return `
+            <div class="badge-cat-block">
+              <div class="badge-cat-header">
+                <span class="badge-cat-title" style="color:${cat.hex}">
+                  <span class="badge-cat-dot" style="background:${cat.hex}"></span>
+                  ${escapeHtml(cat.label)}
+                </span>
+                <span style="font-size:11px;font-weight:700;color:var(--muted)">${unlockedInCat}/${items.length}</span>
+              </div>
+              <div class="shield-grid">
+                ${items.map((b) => {
+                  const tier = getBadgeTier(b, p.attrs);
+                  return `
+                    <button type="button" class="shield-tile tier-${tier}" data-action="open-badge" data-badge-id="${b.id}">
+                      ${renderBadgeShieldSvg(b.id, tier, 44)}
+                      <span class="shield-name">${escapeHtml(b.name)}</span>
+                      <span class="tier-tag t${tier}">${TIER_NAMES[tier]}</span>
+                    </button>`;
+                }).join('')}
+              </div>
+            </div>`;
+        }).join('')}
       </div>`;
   } else {
     subBody = `
       <div class="card">
         <div class="card-header">
-          <span class="card-title">Recent Box Scores (Tap Any Game)</span>
-          <span class="pill gold">Last ${state.gameLogs.length}</span>
+          <span class="card-title">${icon('boxScore', 13)} Recent Box Scores</span>
+          <span class="pill sm gold">Last ${state.gameLogs.length}</span>
         </div>
         ${state.gameLogs.length === 0
-          ? `<div style="font-size:12px;color:var(--muted)">Sim games to record full box scores.</div>`
+          ? `<div style="font-size:12.5px;color:var(--muted)">Sim games to record full 10-man box scores.</div>`
           : `<div class="item-list">${state.gameLogs.map((box) => {
               const typeBadge = getBoxTypeBadge(box.type);
               if (!box.userSide) {
                 return `
-                  <button type="button" class="last-game" style="margin-top:0" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
+                  <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
                     <span class="res-badge neutral">${escapeHtml(box.a.id)} ${box.a.score}-${box.b.score} ${escapeHtml(box.b.id)}</span>
-                    <span style="flex:1;font-size:11.5px;display:flex;align-items:center;gap:5px">${typeBadge} ${escapeHtml(box.label)}</span>
-                    <span style="color:var(--blue);font-size:10.5px;font-weight:700">SPECTATED</span>
+                    <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)}</span></span>
+                    <span style="color:var(--sky);font-size:10.5px;font-weight:750">SPEC</span>
                   </button>`;
               }
               const myS = box.userSide === 'A' ? box.a : box.b;
@@ -562,10 +653,10 @@ export function renderCareerView(state, ui) {
               const ul = myS.lines.find((x) => x.isUser);
               const won = myS.score > opS.score;
               return `
-                <button type="button" class="last-game" style="margin-top:0" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
+                <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
                   <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score}</span>
-                  <span style="flex:1;font-size:11.5px;display:flex;align-items:center;gap:5px">${typeBadge} ${escapeHtml(box.label)} vs <b>${escapeHtml(opS.id)}</b></span>
-                  <span style="color:var(--gold);font-size:11px;font-weight:750">${ul ? `${ul.pts}P/${ul.reb}R/${ul.ast}A` : 'BOX'}</span>
+                  <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)} vs <b>${escapeHtml(opS.id)}</b></span></span>
+                  <span style="font-family:var(--font-rounded);color:var(--lime);font-size:11.5px;font-weight:800;flex-shrink:0">${ul ? `${ul.pts}P/${ul.reb}R/${ul.ast}A` : 'BOX'}</span>
                 </button>`;
             }).join('')}</div>`}
       </div>`;

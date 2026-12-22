@@ -1,5 +1,6 @@
+import { SALARY_CAP, LUXURY_TAX, SECOND_APRON } from '../data/nbaRosters.js';
 import { BADGES, TIER_NAMES, getBadgeTier, fmt } from '../data/badges.js';
-import { getMyTeam, getPlayerOVR, getTeamOVR, hasInfluence, hasFullControl } from './simEngine.js';
+import { getMyTeam, getPlayerOVR, getTeamOVR, getTeamPayroll, hasInfluence, hasFullControl } from './simEngine.js';
 
 export const MAX_TRADES_PER_SEASON = 2;
 export const DUO_WORKOUT_COOLDOWN = 10;
@@ -51,7 +52,7 @@ export function formatPickLabel(pick, ownerTeamId = null) {
 }
 
 /**
- * Evaluates a multi-asset trade (players + draft picks) and returns live GM feedback.
+ * Evaluates a multi-asset trade (players + draft picks) including NBA Salary Cap & Apron matching rules.
  */
 export function evaluateTrade(state, proposal) {
   const {
@@ -87,12 +88,52 @@ export function evaluateTrade(state, proposal) {
     return { valid: false, reason: 'Trade violates NBA roster limits (10-15 players).', myVal: 0, targetVal: 0, willAccept: false };
   }
 
+  // NBA Salary Cap, Luxury Tax & Second Apron matching rules
+  const myOutSalary = myPlayers.reduce((sum, p) => sum + (p.salary || 0), 0);
+  const myInSalary = otPlayers.reduce((sum, p) => sum + (p.salary || 0), 0);
+  const myCurPay = getTeamPayroll(state, myTeam);
+  const otCurPay = getTeamPayroll(state, otherTeam);
+  const myPostPayroll = myCurPay - myOutSalary + myInSalary;
+  const otPostPayroll = otCurPay - myInSalary + myOutSalary;
+
+  const checkCapLegal = (teamId, postPay, outSal, inSal) => {
+    if (inSal <= outSal || postPay <= SALARY_CAP) return null;
+    if (postPay > SECOND_APRON) {
+      return `${teamId} exceeds $${fmt(SECOND_APRON)} 2nd Apron — must match or shed salary (Out $${fmt(outSal)} vs In $${fmt(inSal)}).`;
+    }
+    const maxIn = postPay > LUXURY_TAX
+      ? Math.round(outSal * 1.15 + 3000000)
+      : Math.round(outSal * 1.25 + 6000000);
+    if (inSal > maxIn) {
+      return `${teamId} salary mismatch (over Cap): max incoming $${fmt(maxIn)}, receiving $${fmt(inSal)}.`;
+    }
+    return null;
+  };
+
+  const capErr =
+    checkCapLegal(myTeam.id, myPostPayroll, myOutSalary, myInSalary) ||
+    checkCapLegal(otherTeam.id, otPostPayroll, myInSalary, myOutSalary);
+
   const myRaw =
     myPlayers.reduce((sum, p) => sum + getPlayerTradeValue(p), 0) +
     myPicks.reduce((sum, pk) => sum + getPickTradeValue(state, pk), 0);
   const otRaw =
     otPlayers.reduce((sum, p) => sum + getPlayerTradeValue(p), 0) +
     otPicks.reduce((sum, pk) => sum + getPickTradeValue(state, pk), 0);
+
+  if (capErr) {
+    return {
+      valid: false,
+      reason: capErr,
+      myVal: myRaw,
+      targetVal: otRaw,
+      myOutSalary,
+      myInSalary,
+      myPostPayroll,
+      otPostPayroll,
+      willAccept: false
+    };
+  }
 
   // Star consolidation check: acquiring an 88+ superstar demands real top-end value or 1st rounders
   const maxTargetOvr = otPlayers.reduce((m, p) => Math.max(m, p.ovr), 0);
@@ -118,6 +159,10 @@ export function evaluateTrade(state, proposal) {
     targetVal: requiredVal,
     effectiveMyVal,
     diff,
+    myOutSalary,
+    myInSalary,
+    myPostPayroll,
+    otPostPayroll,
     willAccept,
     verdict,
     myPlayers,
@@ -178,7 +223,7 @@ export function executeTrade(state, proposal, addNews) {
   if (addNews) {
     addNews(`TRADE: ${myTeam.id} acquired ${gotDesc} from ${otherTeam.id} for ${sentDesc}.`);
   }
-  return { ok: true, message: `🚨 TRADE OFFICIAL: Acquired ${gotDesc}!` };
+  return { ok: true, message: `TRADE OFFICIAL: Acquired ${gotDesc}` };
 }
 
 // ================================================================
@@ -342,7 +387,7 @@ export function runDuoWorkout(state, teammateId, addNews, toastFn) {
       const afterBadges = BADGES.map((b) => getBadgeTier(b, state.player.attrs));
       afterBadges.forEach((tier, i) => {
         if (tier > beforeBadges[i] && toastFn) {
-          toastFn(`🏅 Badge Upgraded: ${BADGES[i].name} → ${TIER_NAMES[tier]}!`);
+          toastFn(`Badge Upgraded: ${BADGES[i].name} → ${TIER_NAMES[tier]}`);
         }
       });
     } else {
@@ -367,7 +412,7 @@ export function runDuoWorkout(state, teammateId, addNews, toastFn) {
 
   return {
     ok: true,
-    message: `🤝 Duo Workout complete! ${tmSummary} • You: ${userSummary} • +${prev.chemGain} Chem`
+    message: `Duo Workout complete! ${tmSummary} • You: ${userSummary} • +${prev.chemGain} Chem`
   };
 }
 

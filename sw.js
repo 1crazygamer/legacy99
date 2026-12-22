@@ -1,12 +1,13 @@
-const CACHE_NAME = 'legacy99-v4.1.1';
+const CACHE_NAME = 'legacy99-v4.3.0';
 const APP_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './styles/main.css',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
+  './assets/icon.svg',
+  './assets/icon-180.png',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
   './src/main.js',
   './src/data/archetypes.js',
   './src/data/badges.js',
@@ -16,6 +17,7 @@ const APP_ASSETS = [
   './src/engine/seasonFlow.js',
   './src/engine/tradeEngine.js',
   './src/engine/storage.js',
+  './src/ui/icons.js',
   './src/ui/creator.js',
   './src/ui/careerView.js',
   './src/ui/leagueView.js',
@@ -46,7 +48,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first with offline cache fallback for seamless updates & offline play
+  // Network-first so GitHub Pages updates appear immediately, with offline cache fallback
   event.respondWith(
     fetch(event.request)
       .then((response) => {
