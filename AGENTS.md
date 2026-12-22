@@ -23,12 +23,12 @@ legacy99/
     ├── engine/
     │   ├── simEngine.js       # Rotation builder, detailed box scores (user games), fast AI-vs-AI sim
     │   ├── seasonFlow.js      # Regular season, All-Star Weekend, Play-In, Playoffs, FIBA, Draft & Offseason progression
-    │   ├── tradeEngine.js     # Player & draft pick valuation, multi-asset trades, team development/practice
+    │   ├── tradeEngine.js     # Player & draft pick valuation, multi-asset trades, Duo Workout (10-game cooldown)
     │   └── storage.js         # localStorage autosave, v3->v4 migration, JSON/base64 export & import
     └── ui/
         ├── creator.js         # Prospect Creator with position-locked archetypes & attribute allocation
         ├── careerView.js      # Career tab: Regular, All-Star, Play-In, Playoffs, FIBA, Draft/FA, Train, Badges, Box Logs
-        ├── leagueView.js      # League tab: Standings/Brackets, Roster, MVP Race/News, Front Office (Practice + Trade Machine)
+        ├── leagueView.js      # League tab: Standings/Brackets, Roster, MVP Race/News, Front Office (Duo Workout + Trade Machine)
         ├── brandDealsView.js  # Brand (fashion empire), Deals (contract & sponsors), Legacy (trophies, history, backup)
         └── modals.js          # Full Box Score modal, Team Inspector modal, Export/Import backup & confirmations
 ```
@@ -67,9 +67,9 @@ The `state.phase` state machine flows strictly along:
 - Archetypes in `src/data/archetypes.js` are partitioned strictly by position (`PG`, `SG`, `SF`, `PF`, `C`).
 - Switching position in the Player Creator automatically resets the selected archetype to a valid option for the new position.
 
-### 2.6 NBA 2K-Style Potential (POT) & Team Development
+### 2.6 NBA 2K-Style Potential (POT) & Duo Workout
 - Active young prospects carry realistic `75–99` POT caps with clear development trajectories: rapid growth ages `19–24`, steady prime plateau ages `25–30`, and gentle veteran decline ages `31+`.
-- **Team Development / Practice** lets the player invest Cash & TP during the season to boost individual teammates' POT/OVR or run squad-wide development camps that accelerate offseason young-roster growth.
+- **Duo Workout** (`DUO_WORKOUT_COOLDOWN = 10` official NBA games) lets the user pick one roster teammate and pay Cash to upgrade both the teammate (POT boost + youth OVR development progress + offseason growth edge) and the user (Training XP + targeted skill mastery based on the partner's position & OVR strength + `+2.5` Team Chemistry).
 
 ### 2.7 Negotiable Draft Picks & Real Draft Ownership
 - Every one of the 30 NBA teams maintains tradable 1st and 2nd round picks for the next 3 upcoming drafts (`seasonYear`, `seasonYear + 1`, `seasonYear + 2`).

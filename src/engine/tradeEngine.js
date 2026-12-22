@@ -1,8 +1,8 @@
-import { fmt } from '../data/badges.js';
-import { getMyTeam, getTeamOVR, hasInfluence, hasFullControl } from './simEngine.js';
+import { BADGES, TIER_NAMES, getBadgeTier, fmt } from '../data/badges.js';
+import { getMyTeam, getPlayerOVR, getTeamOVR, hasInfluence, hasFullControl } from './simEngine.js';
 
 export const MAX_TRADES_PER_SEASON = 2;
-export const MAX_DEV_SESSIONS_PER_SEASON = 4;
+export const DUO_WORKOUT_COOLDOWN = 10;
 
 /**
  * Non-linear NBA trade value for a player (star premiums + young POT upside).
@@ -182,126 +182,192 @@ export function executeTrade(state, proposal, addNews) {
 }
 
 // ================================================================
-// TEAM DEVELOPMENT / PRACTICE MECHANIC (v4.0)
+// DUO WORKOUT MECHANIC (10-GAME COOLDOWN)
 // ================================================================
 
-export function getDevSessionCost(mode, targetPlayer = null) {
-  if (mode === 'camp') {
-    return { cash: 220000, tp: 175 };
+export const DUO_FOCUS_BY_POS = {
+  PG: { attr: 'playmaking', label: 'Playmaking & IQ', drill: 'Pick-and-Roll & Vision Lab' },
+  SG: { attr: 'shooting', label: 'Shooting (3PT & Mid)', drill: 'Catch-and-Shoot & Pull-Up Lab' },
+  SF: { attr: 'perimDef', label: 'Perimeter Defense', drill: 'Two-Way Wing Footwork Lab' },
+  PF: { attr: 'finishing', label: 'Finishing & Paint', drill: 'Contact Finishing & Power Lab' },
+  C:  { attr: 'intDef', label: 'Interior Defense', drill: 'Rim Protection & Glass Lab' }
+};
+
+export function getDuoWorkoutFocus(pos, playerAttrs = null) {
+  const base = DUO_FOCUS_BY_POS[pos] || DUO_FOCUS_BY_POS.PG;
+  if (playerAttrs && (playerAttrs[base.attr] || 0) >= 99) {
+    // Fallback to athleticism or any non-99 attribute if primary focus is maxed
+    const fallbackOrder = ['athleticism', 'shooting', 'playmaking', 'finishing', 'perimDef', 'intDef'];
+    const labels = {
+      shooting: 'Shooting (3PT & Mid)',
+      finishing: 'Finishing & Paint',
+      playmaking: 'Playmaking & IQ',
+      perimDef: 'Perimeter Defense',
+      intDef: 'Interior Defense',
+      athleticism: 'Athleticism'
+    };
+    const nextAttr = fallbackOrder.find((k) => (playerAttrs[k] || 0) < 99) || base.attr;
+    return { attr: nextAttr, label: labels[nextAttr] || base.label, drill: base.drill };
   }
-  const ovr = targetPlayer ? targetPlayer.ovr : 78;
-  const scale = ovr >= 86 ? 1.45 : (ovr >= 82 ? 1.2 : 1.0);
-  if (mode === 'potential') {
-    return { cash: Math.round(140000 * scale), tp: Math.round(135 * scale) };
-  }
-  return { cash: Math.round(60000 * scale), tp: Math.round(75 * scale) };
+  return base;
 }
 
-export function runTeammateWorkout(state, teammateId, mode, addNews) {
-  if (state.teamDevSessions >= MAX_DEV_SESSIONS_PER_SEASON) {
-    return { ok: false, message: `Max ${MAX_DEV_SESSIONS_PER_SEASON} Team Development sessions per season.` };
-  }
+export function getDuoWorkoutCost(teammate) {
+  const ovr = teammate ? teammate.ovr : 78;
+  if (ovr >= 92) return 125000;
+  if (ovr >= 86) return 85000;
+  if (ovr >= 80) return 55000;
+  return 35000;
+}
+
+/**
+ * Computes exact preview of Cash cost, cooldown state, teammate POT/OVR gains,
+ * user targeted skill progress + TP gains, and Team Chemistry boost.
+ */
+export function previewDuoWorkout(state, teammateId) {
   const myTeam = getMyTeam(state);
-  const p = myTeam.roster.find((x) => x.id === teammateId);
-  if (!p) return { ok: false, message: 'Teammate not found.' };
+  const p = myTeam.roster.find((x) => x.id === teammateId) || myTeam.roster[0];
+  if (!p) return null;
 
-  const cost = getDevSessionCost(mode, p);
-  if (state.cash < cost.cash || state.tp < cost.tp) {
-    return { ok: false, message: `Need $${fmt(cost.cash)} and ${cost.tp} TP.` };
+  const userOvr = getPlayerOVR(state);
+  const cooldown = Math.max(0, state.duoWorkoutCooldown || 0);
+  const cost = getDuoWorkoutCost(p);
+  const focus = getDuoWorkoutFocus(p.pos, state.player.attrs);
+
+  // Teammate POT gain & young OVR progress (age <= 25)
+  let potGain = 0;
+  if (p.pot < 99) {
+    if (p.age <= 22 && p.pot < 90) potGain = Math.min(2, 99 - p.pot);
+    else if (p.age <= 28) potGain = 1;
+    else if (p.pot < 96) potGain = 1;
   }
 
-  if (mode === 'potential') {
-    if (p.pot >= 99 && p.ovr >= 99) {
-      return { ok: false, message: `${p.name} is already maxed at 99 OVR / 99 POT.` };
-    }
-    state.cash -= cost.cash;
-    state.tp -= cost.tp;
-    state.teamDevSessions++;
+  const isYoung = p.age <= 25;
+  const curTeammateDev = p.duoDevXp || 0;
+  const youngDevGain = isYoung ? (p.age <= 21 ? 60 : 50) : 0;
+  const projPot = Math.min(99, p.pot + potGain);
+  const willPopTeammateOvr = isYoung && p.ovr < projPot && (curTeammateDev + youngDevGain >= 100);
 
-    const oldPot = p.pot;
-    const oldOvr = p.ovr;
-    const potGain = p.age <= 25 ? 2 : 1;
-    p.pot = Math.min(99, p.pot + potGain);
-    if (p.ovr < p.pot) p.ovr = Math.min(p.pot, p.ovr + 1);
-    state.chemistry = Math.min(100, state.chemistry + 2);
-    myTeam.roster.sort((a, b) => b.ovr - a.ovr);
+  // User gains scaled by teammate position & OVR strength
+  const tpGain = Math.round(45 + Math.max(0, p.ovr - 70) * 3.2);
+  const mentorBonus = p.ovr >= userOvr + 6 ? 15 : 0;
+  const skillProgGain = Math.min(100, Math.round(35 + Math.max(0, p.ovr - 70) * 2.4) + mentorBonus);
+  const curSkillProg = (state.player.skillProgress && state.player.skillProgress[focus.attr]) || 0;
+  const curAttrVal = state.player.attrs[focus.attr] || 70;
+  const willPopUserAttr = curAttrVal < 99 && (curSkillProg + skillProgGain >= 100);
 
-    if (addNews) {
-      addNews(`Practice Lab: ${p.name} unlocked +${p.pot - oldPot} POT (${p.ovr} OVR / ${p.pot} POT).`);
-    }
+  const chemGain = 2.5;
+  const canRun = cooldown === 0 && state.cash >= cost;
+
+  return {
+    teammate: p,
+    cost,
+    cooldown,
+    canRun,
+    focus,
+    potGain,
+    projPot,
+    isYoung,
+    curTeammateDev,
+    youngDevGain,
+    willPopTeammateOvr,
+    tpGain,
+    mentorBonus,
+    skillProgGain,
+    curSkillProg,
+    curAttrVal,
+    willPopUserAttr,
+    chemGain
+  };
+}
+
+export function runDuoWorkout(state, teammateId, addNews, toastFn) {
+  const prev = previewDuoWorkout(state, teammateId);
+  if (!prev) return { ok: false, message: 'Teammate not found.' };
+
+  if (prev.cooldown > 0) {
     return {
-      ok: true,
-      message: `🏋️ ${p.name} leveled up! OVR ${oldOvr}→${p.ovr}, POT ${oldPot}→${p.pot} (+2 Chem)`
+      ok: false,
+      message: `Duo Workout on cooldown — play ${prev.cooldown} more game${prev.cooldown === 1 ? '' : 's'}.`
     };
   }
-
-  // Skill session: immediate +1 OVR up to POT (or +1 POT if young & capped)
-  if (p.ovr >= 99) {
-    return { ok: false, message: `${p.name} is already 99 OVR.` };
-  }
-  state.cash -= cost.cash;
-  state.tp -= cost.tp;
-  state.teamDevSessions++;
-
-  const oldOvr = p.ovr;
-  if (p.ovr < p.pot) {
-    p.ovr = Math.min(p.pot, p.ovr + 1);
-  } else {
-    p.pot = Math.min(99, p.pot + 1);
-    p.ovr = Math.min(p.pot, p.ovr + 1);
-  }
-  state.chemistry = Math.min(100, state.chemistry + 1.5);
-  myTeam.roster.sort((a, b) => b.ovr - a.ovr);
-
-  return {
-    ok: true,
-    message: `🏀 Skill Lab: ${p.name} improved ${oldOvr}→${p.ovr} OVR (${p.pot} POT)`
-  };
-}
-
-export function runSquadCamp(state, addNews) {
-  if (state.teamDevSessions >= MAX_DEV_SESSIONS_PER_SEASON) {
-    return { ok: false, message: `Max ${MAX_DEV_SESSIONS_PER_SEASON} Team Development sessions per season.` };
-  }
-  const cost = getDevSessionCost('camp');
-  if (state.cash < cost.cash || state.tp < cost.tp) {
-    return { ok: false, message: `Need $${fmt(cost.cash)} and ${cost.tp} TP.` };
+  if (state.cash < prev.cost) {
+    return { ok: false, message: `Need $${fmt(prev.cost)} Cash for this Duo Workout.` };
   }
 
   const myTeam = getMyTeam(state);
-  state.cash -= cost.cash;
-  state.tp -= cost.tp;
-  state.teamDevSessions++;
-  myTeam.devBonus = Math.min(3, (myTeam.devBonus || 0) + 1);
+  const p = prev.teammate;
 
-  let potBoosted = 0;
-  let ovrBoosted = 0;
+  // Deduct Cash & start 10-game cooldown
+  state.cash -= prev.cost;
+  state.duoWorkoutCooldown = DUO_WORKOUT_COOLDOWN;
 
-  myTeam.roster.forEach((p) => {
-    if (p.age <= 25 && p.pot < 99) {
-      p.pot = Math.min(99, p.pot + 1);
-      potBoosted++;
+  // 1. Upgrade teammate POT + young OVR development progress
+  const oldPot = p.pot;
+  const oldOvr = p.ovr;
+  if (prev.potGain > 0) {
+    p.pot = Math.min(99, p.pot + prev.potGain);
+  }
+  p.duoWorkouts = (p.duoWorkouts || 0) + 1;
+
+  let teammateOvrPopped = false;
+  if (prev.isYoung) {
+    const nextDev = (p.duoDevXp || 0) + prev.youngDevGain;
+    if (nextDev >= 100 && p.ovr < p.pot) {
+      p.ovr = Math.min(p.pot, p.ovr + 1);
+      p.duoDevXp = nextDev - 100;
+      teammateOvrPopped = true;
+    } else {
+      p.duoDevXp = Math.min(99, nextDev);
     }
-  });
-
-  const growable = myTeam.roster
-    .filter((p) => p.age <= 25 && p.ovr < p.pot)
-    .sort((a, b) => (b.pot - b.ovr) - (a.pot - a.ovr))
-    .slice(0, 3);
-
-  growable.forEach((p) => {
-    p.ovr = Math.min(p.pot, p.ovr + 1);
-    ovrBoosted++;
-  });
-
+  }
   myTeam.roster.sort((a, b) => b.ovr - a.ovr);
-  state.chemistry = Math.min(100, state.chemistry + 4);
+
+  // 2. Grant user Training XP + targeted skill progress (auto-pops +1 attr at 100%)
+  state.tp += prev.tpGain;
+  if (!state.player.skillProgress) {
+    state.player.skillProgress = { shooting: 0, finishing: 0, playmaking: 0, perimDef: 0, intDef: 0, athleticism: 0 };
+  }
+
+  const attrKey = prev.focus.attr;
+  let userAttrPopped = false;
+  if ((state.player.attrs[attrKey] || 70) < 99) {
+    const beforeBadges = BADGES.map((b) => getBadgeTier(b, state.player.attrs));
+    const nextProg = (state.player.skillProgress[attrKey] || 0) + prev.skillProgGain;
+    if (nextProg >= 100) {
+      state.player.attrs[attrKey] = Math.min(99, state.player.attrs[attrKey] + 1);
+      state.player.skillProgress[attrKey] = nextProg - 100;
+      userAttrPopped = true;
+
+      const afterBadges = BADGES.map((b) => getBadgeTier(b, state.player.attrs));
+      afterBadges.forEach((tier, i) => {
+        if (tier > beforeBadges[i] && toastFn) {
+          toastFn(`🏅 Badge Upgraded: ${BADGES[i].name} → ${TIER_NAMES[tier]}!`);
+        }
+      });
+    } else {
+      state.player.skillProgress[attrKey] = nextProg;
+    }
+  }
+
+  // 3. Boost Team Chemistry
+  state.chemistry = Math.min(100, state.chemistry + prev.chemGain);
+
+  const tmSummary = teammateOvrPopped
+    ? `${p.name} OVR ${oldOvr}→${p.ovr}, POT ${oldPot}→${p.pot}`
+    : `${p.name} POT ${oldPot}→${p.pot}${prev.isYoung ? ` (OVR Dev ${p.duoDevXp}%)` : ''}`;
+
+  const userSummary = userAttrPopped
+    ? `+1 ${prev.focus.label} & +${prev.tpGain} TP`
+    : `+${prev.skillProgGain}% ${prev.focus.label} & +${prev.tpGain} TP`;
 
   if (addNews) {
-    addNews(`${myTeam.city} held a Player Development Camp — ${potBoosted} young players boosted POT.`);
+    addNews(`Duo Workout: ${state.player.name} & ${p.name} completed ${prev.focus.drill}.`);
   }
+
   return {
     ok: true,
-    message: `🔥 Squad Camp complete! ${potBoosted} young players +1 POT, ${ovrBoosted} gained +1 OVR, +4 Chem!`
+    message: `🤝 Duo Workout complete! ${tmSummary} • You: ${userSummary} • +${prev.chemGain} Chem`
   };
 }
+

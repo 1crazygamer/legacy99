@@ -485,10 +485,15 @@ export function renderCareerView(state, ui) {
             const c = getAttrCost(state, m.k);
             const max = v >= 99;
             const locked = state.tp < c.tp || state.cash < c.cash;
+            const duoProg = (p.skillProgress && p.skillProgress[m.k]) || 0;
             return `
               <div class="row-item alt">
                 <div class="row-info">
-                  <div class="row-title">${escapeHtml(m.label)} <span class="row-lvl">${v}</span></div>
+                  <div class="row-title">
+                    ${escapeHtml(m.label)}
+                    <span class="row-lvl">${v}</span>
+                    ${!max && duoProg > 0 ? `<span class="row-pot">Duo ${duoProg}%</span>` : ''}
+                  </div>
                   <div class="row-desc">${escapeHtml(m.desc)}</div>
                 </div>
                 ${max

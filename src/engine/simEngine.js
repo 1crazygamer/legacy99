@@ -486,6 +486,9 @@ export function recordUserFromBox(state, box, addNews) {
   state.tp += earnedTp;
 
   if (isOfficialNba) {
+    if (state.duoWorkoutCooldown > 0) {
+      state.duoWorkoutCooldown = Math.max(0, state.duoWorkoutCooldown - 1);
+    }
     state.chemistry = Math.min(100, Math.max(40, state.chemistry + (won ? 0.35 : -0.35)));
     if (uLine.pts >= 45 && addNews) {
       addNews(`${p.name} erupted for ${uLine.pts} PTS vs ${oppSide.id}!`);

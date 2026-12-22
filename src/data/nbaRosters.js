@@ -219,6 +219,8 @@ export function makeBenchPlayer(teamId, pos, tierIdx, usedNames) {
     age,
     nat: natPool[Math.floor(Math.random() * natPool.length)],
     salary: estimateSalary(ovr, age),
+    duoDevXp: 0,
+    duoWorkouts: 0,
     gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0
   };
 }
@@ -241,6 +243,8 @@ export function cloneFullLeague(startYear = 2027) {
       age: p.a,
       nat: p.nat || 'USA',
       salary: estimateSalary(p.o, p.a),
+      duoDevXp: 0,
+      duoWorkouts: 0,
       gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0
     }));
 
@@ -260,7 +264,6 @@ export function cloneFullLeague(startYear = 2027) {
       conf: t.conf,
       w: 0,
       l: 0,
-      devBonus: 0,
       picks: createTeamPicks(t.id, startYear, 3),
       roster
     };

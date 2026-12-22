@@ -39,13 +39,23 @@ export function migrateState(raw) {
     ...(s.player.seasonStats || {})
   };
 
+  s.player.skillProgress = {
+    shooting: 0,
+    finishing: 0,
+    playmaking: 0,
+    perimDef: 0,
+    intDef: 0,
+    athleticism: 0,
+    ...(s.player.skillProgress || {})
+  };
+
   // Season flow v4 fields
   if (typeof s.allStarDone !== 'boolean') {
     s.allStarDone = (s.gameDay || 0) >= 45;
   }
   if (!('allStar' in s)) s.allStar = null;
   if (!('playIn' in s)) s.playIn = null;
-  if (typeof s.teamDevSessions !== 'number') s.teamDevSessions = 0;
+  if (typeof s.duoWorkoutCooldown !== 'number') s.duoWorkoutCooldown = 0;
   if (!Array.isArray(s.gameLogs)) s.gameLogs = [];
   if (!Array.isArray(s.sponsors)) s.sponsors = [];
   if (!Array.isArray(s.history)) s.history = [];
@@ -54,7 +64,6 @@ export function migrateState(raw) {
   // Ensure every NBA team has 3 future years of draft picks & NBA 2K POT bounds
   const baseYear = s.seasonYear || 2027;
   s.league.forEach((team) => {
-    if (typeof team.devBonus !== 'number') team.devBonus = 0;
     if (!Array.isArray(team.picks) || team.picks.length === 0) {
       team.picks = createTeamPicks(team.id, baseYear, 3);
     }
@@ -64,6 +73,8 @@ export function migrateState(raw) {
           p.pot = calcPot(p.ovr, p.age || 25);
         }
         p.pot = Math.min(99, Math.max(p.ovr, p.pot));
+        if (typeof p.duoDevXp !== 'number') p.duoDevXp = 0;
+        if (typeof p.duoWorkouts !== 'number') p.duoWorkouts = 0;
       });
     }
   });

@@ -13,68 +13,87 @@ import {
 import { getConfStandings, getAllMVPCandidates } from '../engine/seasonFlow.js';
 import {
   MAX_TRADES_PER_SEASON,
-  MAX_DEV_SESSIONS_PER_SEASON,
+  DUO_WORKOUT_COOLDOWN,
   getPlayerTradeValue,
   getPickTradeValue,
   formatPickLabel,
   evaluateTrade,
-  getDevSessionCost
+  getDuoWorkoutCost,
+  previewDuoWorkout
 } from '../engine/tradeEngine.js';
 
-function renderTeamDevelopmentCard(state, ui) {
+function renderDuoWorkoutCard(state, ui) {
   const mt = getMyTeam(state);
-  const sessionsLeft = Math.max(0, MAX_DEV_SESSIONS_PER_SEASON - (state.teamDevSessions || 0));
-  const targetId = mt.roster.some((p) => p.id === ui.devTargetId)
-    ? ui.devTargetId
-    : (mt.roster.find((p) => p.age <= 25)?.id || mt.roster[0]?.id || '');
-  const selectedP = mt.roster.find((p) => p.id === targetId) || mt.roster[0];
+  const partnerId = mt.roster.some((p) => p.id === ui.duoPartnerId)
+    ? ui.duoPartnerId
+    : (mt.roster[0]?.id || '');
+  const prev = previewDuoWorkout(state, partnerId);
+  if (!prev) return '';
 
-  const skillCost = getDevSessionCost('skill', selectedP);
-  const potCost = getDevSessionCost('potential', selectedP);
-  const campCost = getDevSessionCost('camp');
+  const p = prev.teammate;
+  const statusPill = prev.cooldown === 0
+    ? `<span class="pill green" id="duo-status-pill">READY</span>`
+    : `<span class="pill accent" id="duo-status-pill">COOLDOWN: ${prev.cooldown}G</span>`;
 
-  const canSkill = sessionsLeft > 0 && selectedP && selectedP.ovr < 99 && state.cash >= skillCost.cash && state.tp >= skillCost.tp;
-  const canPot = sessionsLeft > 0 && selectedP && (selectedP.pot < 99 || selectedP.ovr < 99) && state.cash >= potCost.cash && state.tp >= potCost.tp;
-  const canCamp = sessionsLeft > 0 && state.cash >= campCost.cash && state.tp >= campCost.tp;
+  const btnText = prev.cooldown > 0
+    ? `Cooldown — Play ${prev.cooldown} More Game${prev.cooldown === 1 ? '' : 's'}`
+    : (state.cash < prev.cost
+      ? `Need $${fmt(prev.cost)} Cash`
+      : `Start Duo Workout ($${fmt(prev.cost)})`);
+
+  const teammateOvrLine = prev.isYoung
+    ? (prev.willPopTeammateOvr
+      ? `<span style="color:var(--green);font-weight:800">OVR ${p.ovr} → ${p.ovr + 1} (+1 OVR!)</span>`
+      : `OVR Dev: <b>${prev.curTeammateDev}% → ${Math.min(99, prev.curTeammateDev + prev.youngDevGain)}%</b> (+1 at 100%)`)
+    : `<span style="color:var(--muted)">Prime Veteran Mentor</span>`;
+
+  const userSkillLine = prev.curAttrVal >= 99
+    ? `<span style="color:var(--gold)">Maxed at 99</span>`
+    : (prev.willPopUserAttr
+      ? `<span style="color:var(--green);font-weight:800">${escapeHtml(prev.focus.label)} ${prev.curAttrVal} → ${prev.curAttrVal + 1} (+1!)</span>`
+      : `${escapeHtml(prev.focus.label)}: <b>+${prev.skillProgGain}%</b> (${prev.curSkillProg}% → ${prev.curSkillProg + prev.skillProgGain}%)`);
 
   return `
-    <div class="card">
+    <div class="card" id="duo-workout-card">
       <div class="card-header">
-        <span class="card-title">Team Practice & Development Lab</span>
-        <span class="pill blue">${sessionsLeft}/${MAX_DEV_SESSIONS_PER_SEASON} Left</span>
+        <span class="card-title">Duo Workout (Every ${DUO_WORKOUT_COOLDOWN} Games)</span>
+        ${statusPill}
       </div>
       <div style="font-size:11.5px;color:var(--muted);line-height:1.4;margin-bottom:10px">
-        Invest Cash & TP to raise teammates' NBA 2K Potential (POT), accelerate youth development, and build offseason growth momentum (Camp Bonus: <b style="color:var(--gold)">Lv.${mt.devBonus || 0}</b>).
+        Pick one teammate to train with. Upgrades your partner's POT & youth OVR progress while giving you targeted skill mastery, Training XP, and Team Chemistry.
       </div>
 
-      <label class="field-lbl" for="dev-teammate-select">Select Teammate for Individual Workout</label>
-      <select class="select-input" id="dev-teammate-select" data-action="set-dev-target" style="margin-bottom:8px">
-        ${mt.roster.map((p) => `
-          <option value="${escapeHtml(p.id)}" ${p.id === targetId ? 'selected' : ''}>
-            ${escapeHtml(p.name)} (${p.pos} • Age ${p.age} • ${p.ovr} OVR / ${p.pot} POT)
+      <label class="field-lbl" for="duo-partner-select">Choose Workout Partner</label>
+      <select class="select-input" id="duo-partner-select" data-action="set-duo-partner" style="margin-bottom:9px">
+        ${mt.roster.map((tm) => `
+          <option value="${escapeHtml(tm.id)}" ${tm.id === p.id ? 'selected' : ''}>
+            ${escapeHtml(tm.name)} (${tm.pos} • Age ${tm.age} • ${tm.ovr} OVR / ${tm.pot} POT • $${fmt(getDuoWorkoutCost(tm))})
           </option>`).join('')}
       </select>
 
-      <div class="btn-row" style="margin-bottom:10px">
-        <button type="button" class="buy-btn" style="width:100%" data-action="run-workout" data-mode="skill" ${canSkill ? '' : 'disabled'}>
-          Skill Lab (+1 OVR)<br>
-          <span style="font-weight:600;opacity:0.85">$${fmt(skillCost.cash)} • ${skillCost.tp} TP</span>
-        </button>
-        <button type="button" class="buy-btn gold-btn" style="width:100%" data-action="run-workout" data-mode="potential" ${canPot ? '' : 'disabled'}>
-          POT Boost (+2 POT)<br>
-          <span style="font-weight:600;opacity:0.85">$${fmt(potCost.cash)} • ${potCost.tp} TP</span>
-        </button>
+      <div class="duo-preview-grid">
+        <div class="duo-preview-box">
+          <div class="duo-box-kicker">Partner • ${escapeHtml(p.name)}</div>
+          <div class="duo-box-line">
+            POT: <b style="color:var(--blue)">${p.pot}${prev.potGain > 0 ? ` → ${prev.projPot} (+${prev.potGain})` : ' (MAX)'}</b>
+          </div>
+          <div class="duo-box-sub">${teammateOvrLine}</div>
+          ${prev.isYoung ? `<div class="progress-track" style="margin:5px 0 0;height:5px"><div class="progress-fill blue" style="width:${prev.curTeammateDev}%"></div></div>` : ''}
+        </div>
+
+        <div class="duo-preview-box">
+          <div class="duo-box-kicker">You • ${escapeHtml(prev.focus.drill)}</div>
+          <div class="duo-box-line">
+            <b style="color:var(--blue)">+${prev.tpGain} TP</b> • <b style="color:var(--gold)">+${prev.chemGain} Chem</b>
+          </div>
+          <div class="duo-box-sub">${userSkillLine}</div>
+          <div class="progress-track" style="margin:5px 0 0;height:5px"><div class="progress-fill green" style="width:${prev.curSkillProg}%"></div></div>
+        </div>
       </div>
 
-      <div class="row-item alt" style="padding:9px 10px">
-        <div class="row-info">
-          <div class="row-title">Full Squad Development Camp</div>
-          <div class="row-desc">+1 POT to all teammates ≤ 25y, +1 OVR to up to 3 prospects, +4 Chem & offseason growth boost</div>
-        </div>
-        <button type="button" class="buy-btn blue-btn" data-action="run-camp" ${canCamp ? '' : 'disabled'}>
-          $${fmt(campCost.cash)}<br><span style="font-weight:600;opacity:0.85">${campCost.tp} TP</span>
-        </button>
-      </div>
+      <button type="button" class="full-btn" id="btn-run-duo-workout" data-action="run-duo-workout" ${prev.canRun ? '' : 'disabled'}>
+        ${btnText}
+      </button>
     </div>`;
 }
 
@@ -295,7 +314,7 @@ export function renderLeagueView(state, ui) {
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px">
           <span style="font-size:11px;color:var(--muted)">Cap: $${fmt(SALARY_CAP)} • Tax: $${fmt(LUXURY_TAX)}</span>
-          <button type="button" class="pill blue" data-action="set-league-sub" data-sub="frontoffice">🏋️ Team Practice</button>
+          <button type="button" class="pill blue" data-action="set-league-sub" data-sub="frontoffice">🤝 Duo Workout</button>
         </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
           ${(mt.picks || []).map((pk) => `<span class="pill" style="font-size:9.5px">🎟️ ${escapeHtml(formatPickLabel(pk, mt.id))}</span>`).join('')}
@@ -343,7 +362,7 @@ export function renderLeagueView(state, ui) {
         ${state.news.slice(0, 10).map((n) => `<div class="hist-row"><span>${escapeHtml(n)}</span></div>`).join('')}
       </div>`;
   } else {
-    // FRONT OFFICE: Team Practice (always unlocked) + Trade Machine + Franchise Staff
+    // FRONT OFFICE: Duo Workout (always unlocked, 10G cooldown) + Trade Machine + Franchise Staff
     const staffCard = hasFullControl(state)
       ? `<div class="card">
           <div class="card-header"><span class="card-title">Ownership & Franchise Staff</span><span class="pill green">Full Control</span></div>
@@ -370,7 +389,7 @@ export function renderLeagueView(state, ui) {
           <div style="font-size:11px;color:var(--muted)">Win <b>1 NBA Ring</b> OR hit <b>90 OVR + $25M Cash</b> to unlock Franchise Staff & Coaching upgrades.</div>
         </div>`;
 
-    body = renderTeamDevelopmentCard(state, ui) + renderTradeMachineCard(state, ui) + staffCard;
+    body = renderDuoWorkoutCard(state, ui) + renderTradeMachineCard(state, ui) + staffCard;
   }
 
   return subBar + body;

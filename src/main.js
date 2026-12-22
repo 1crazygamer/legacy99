@@ -41,8 +41,8 @@ import {
 } from './engine/seasonFlow.js';
 import {
   executeTrade,
-  runTeammateWorkout,
-  runSquadCamp
+  getDuoWorkoutCost,
+  runDuoWorkout
 } from './engine/tradeEngine.js';
 import { createPlayerCreator } from './ui/creator.js';
 import { renderCareerView } from './ui/careerView.js';
@@ -66,7 +66,7 @@ const ui = {
   leagueSub: 'standings',
   standingsConf: 'West',
   allStarTab: null,
-  devTargetId: '',
+  duoPartnerId: '',
   tradeDraft: {
     targetTeamId: 'BOS',
     myPlayerIds: [],
@@ -120,6 +120,7 @@ function updateHUD() {
     const cost = getAttrCost(state, m.k);
     return state.tp >= cost.tp && state.cash >= cost.cash;
   });
+  const canDuo = (state.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => state.cash >= getDuoWorkoutCost(p));
   const canSponsor = SPONSORS.some((sp) => !state.sponsors.includes(sp.id) && ovr >= sp.reqOvr && state.fans >= sp.reqFans);
   const canUnlockBrand = !state.brand.unlocked && ovr >= 80 && state.fans >= 150000 && state.cash >= 250000;
   const canDrop = state.brand.unlocked && !state.brand.activeDrop && BRAND_DROPS.some((d) => state.cash >= d.launchCost && state.fans >= d.reqFans);
@@ -128,6 +129,7 @@ function updateHUD() {
     'show',
     !!state.pendingDilemma || canUpgrade || state.phase === 'allstar' || state.phase === 'playin' || state.phase === 'offseason'
   );
+  document.getElementById('dot-league').classList.toggle('show', canDuo);
   document.getElementById('dot-deals').classList.toggle('show', canSponsor);
   document.getElementById('dot-brand').classList.toggle('show', canUnlockBrand || canDrop);
 }
@@ -177,7 +179,7 @@ const creator = createPlayerCreator((cfg) => {
   ui.standingsConf = mt.conf;
   ui.careerSub = 'train';
   ui.leagueSub = 'standings';
-  ui.devTargetId = '';
+  ui.duoPartnerId = '';
   clearTradeSelection();
   saveState(state);
   setTab('career');
@@ -281,7 +283,7 @@ function handleAction(btn) {
     case 'start-next-season':
       if (startNextSeason(state, hooks)) {
         ui.allStarTab = null;
-        ui.devTargetId = '';
+        ui.duoPartnerId = '';
         clearTradeSelection();
         saveState(state);
         setTab('career');
@@ -315,18 +317,12 @@ function handleAction(btn) {
       break;
     }
 
-    case 'run-workout': {
+    case 'run-duo-workout': {
       const mt = getMyTeam(state);
-      const selEl = document.getElementById('dev-teammate-select');
-      const targetId = (selEl && selEl.value) || ui.devTargetId || (mt.roster[0] && mt.roster[0].id);
-      const res = runTeammateWorkout(state, targetId, btn.dataset.mode, addNews);
-      toast(res.message);
-      if (res.ok) commitAndRender();
-      break;
-    }
-
-    case 'run-camp': {
-      const res = runSquadCamp(state, addNews);
+      const selEl = document.getElementById('duo-partner-select');
+      const partnerId = (selEl && selEl.value) || ui.duoPartnerId || (mt.roster[0] && mt.roster[0].id);
+      ui.duoPartnerId = partnerId;
+      const res = runDuoWorkout(state, partnerId, addNews, toast);
       toast(res.message);
       if (res.ok) commitAndRender();
       break;
@@ -520,8 +516,8 @@ function bindEvents() {
       ui.tradeDraft.targetPlayerIds = [];
       ui.tradeDraft.targetPickIds = [];
       renderAll();
-    } else if (action === 'set-dev-target') {
-      ui.devTargetId = e.target.value;
+    } else if (action === 'set-duo-partner') {
+      ui.duoPartnerId = e.target.value;
       renderAll();
     }
   });

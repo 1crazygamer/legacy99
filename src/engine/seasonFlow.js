@@ -28,6 +28,7 @@ export function createInitialState(cfg) {
       archetype: cfg.archetype,
       age: 19,
       attrs: { ...cfg.attrs },
+      skillProgress: { shooting: 0, finishing: 0, playmaking: 0, perimDef: 0, intDef: 0, athleticism: 0 },
       teamId: team.id,
       contract: { annual: 3400000, yearsLeft: 2, role: 'Rookie Scale' },
       seasonStats: { gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, tov: 0 },
@@ -63,7 +64,7 @@ export function createInitialState(cfg) {
     },
     staff: { coach: 1, analytics: 1, medical: 1 },
     tradesThisSeason: 0,
-    teamDevSessions: 0,
+    duoWorkoutCooldown: 0,
     history: [],
     news: [`${cfg.name} (${cfg.pos} • ${cfg.archetype}) drafted by the ${team.city} ${team.name} (#${cfg.jersey}).`],
     lastActive: Date.now()
@@ -930,10 +931,8 @@ export function startNextSeason(state, hooks) {
   state.league.forEach((t) => t.roster.forEach((p) => usedNames.add(p.name)));
 
   state.league.forEach((team) => {
-    const devBoost = team.devBonus || 0;
     team.w = 0;
     team.l = 0;
-    team.devBonus = 0;
 
     // Spend current year's draft picks & replenish 3 years ahead
     team.picks = (team.picks || []).filter((pk) => pk.year > finishedYear);
@@ -943,18 +942,20 @@ export function startNextSeason(state, hooks) {
     team.picks.sort((a, b) => (a.year - b.year) || (a.round - b.round));
 
     team.roster.forEach((p) => {
+      const duoSessions = p.duoWorkouts || 0;
       p.gp = 0; p.min = 0; p.pts = 0; p.reb = 0; p.ast = 0; p.stl = 0; p.blk = 0;
+      p.duoWorkouts = 0;
       p.age++;
 
       if (p.age <= 24) {
         // Young development phase: clear upward trajectory toward POT
         if (p.ovr < p.pot) {
           const baseJump = 1 + Math.floor(Math.random() * 4); // +1 to +4
-          const extra = devBoost > 0 ? Math.min(2, Math.ceil(devBoost * 0.7)) : 0;
-          p.ovr = Math.min(p.pot, p.ovr + baseJump + extra);
+          const duoBonus = duoSessions > 0 ? Math.min(2, Math.ceil(duoSessions * 0.5)) : 0;
+          p.ovr = Math.min(p.pot, p.ovr + baseJump + duoBonus);
         }
-        // Small breakout chance for young prospects
-        if (Math.random() < (0.18 + devBoost * 0.08)) {
+        // Small breakout chance for young prospects (boosted by Duo Workouts)
+        if (Math.random() < (0.18 + Math.min(0.24, duoSessions * 0.08))) {
           p.pot = Math.min(99, p.pot + 1);
         }
       } else if (p.age <= 30) {
@@ -1010,7 +1011,7 @@ export function startNextSeason(state, hooks) {
   state.playoffs = null;
   state.offseason = null;
   state.tradesThisSeason = 0;
-  state.teamDevSessions = 0;
+  state.duoWorkoutCooldown = 0;
   state.pendingDilemma = null;
   state.player.seasonStats = { gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, tov: 0 };
 
