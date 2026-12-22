@@ -1,0 +1,143 @@
+import { calcPot, createTeamPicks } from '../data/nbaRosters.js';
+
+export const SAVE_KEY = 'legacy99_v4_save';
+export const LEGACY_V3_KEY = 'legacy99_v3_save';
+
+/**
+ * Ensures any loaded or imported save (v3 or v4) conforms strictly to the v4.0 schema.
+ */
+export function migrateState(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.player || !Array.isArray(raw.league)) {
+    return null;
+  }
+
+  const s = raw;
+  s.version = 4;
+
+  // Career stats migration
+  s.player.careerStats = {
+    gp: 0,
+    pts: 0,
+    reb: 0,
+    ast: 0,
+    rings: 0,
+    mvps: 0,
+    fmvps: 0,
+    allStars: 0,
+    allStarMvps: 0,
+    allNba: 0,
+    roty: 0,
+    fibaGold: 0,
+    fibaMedals: 0,
+    fibaMvp: 0,
+    ...(s.player.careerStats || {})
+  };
+
+  s.player.seasonStats = {
+    gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0,
+    fgm: 0, fga: 0, tpm: 0, tpa: 0, tov: 0,
+    ...(s.player.seasonStats || {})
+  };
+
+  // Season flow v4 fields
+  if (typeof s.allStarDone !== 'boolean') {
+    s.allStarDone = (s.gameDay || 0) >= 45;
+  }
+  if (!('allStar' in s)) s.allStar = null;
+  if (!('playIn' in s)) s.playIn = null;
+  if (typeof s.teamDevSessions !== 'number') s.teamDevSessions = 0;
+  if (!Array.isArray(s.gameLogs)) s.gameLogs = [];
+  if (!Array.isArray(s.sponsors)) s.sponsors = [];
+  if (!Array.isArray(s.history)) s.history = [];
+  if (!Array.isArray(s.news)) s.news = [];
+
+  // Ensure every NBA team has 3 future years of draft picks & NBA 2K POT bounds
+  const baseYear = s.seasonYear || 2027;
+  s.league.forEach((team) => {
+    if (typeof team.devBonus !== 'number') team.devBonus = 0;
+    if (!Array.isArray(team.picks) || team.picks.length === 0) {
+      team.picks = createTeamPicks(team.id, baseYear, 3);
+    }
+    if (Array.isArray(team.roster)) {
+      team.roster.forEach((p) => {
+        if (typeof p.pot !== 'number' || p.pot < p.ovr) {
+          p.pot = calcPot(p.ovr, p.age || 25);
+        }
+        p.pot = Math.min(99, Math.max(p.ovr, p.pot));
+      });
+    }
+  });
+
+  // Backfill box score metadata for older logs
+  s.gameLogs.forEach((box) => {
+    if (!box.type) {
+      if (box.isFiba) box.type = 'fiba';
+      else if (box.isPlayoff) box.type = 'playoff';
+      else if (box.isPlayIn) box.type = 'playin';
+      else if (box.isAllStar) box.type = 'allstar';
+      else box.type = 'nba';
+    }
+  });
+
+  return s;
+}
+
+export function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_V3_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const migrated = migrateState(parsed);
+    if (migrated) {
+      saveState(migrated);
+    }
+    return migrated;
+  } catch {
+    return null;
+  }
+}
+
+export function saveState(state) {
+  if (!state) return false;
+  state.lastActive = Date.now();
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearSave() {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(LEGACY_V3_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function exportStateJson(state) {
+  return JSON.stringify(state, null, 2);
+}
+
+/**
+ * Supports importing raw v4 JSON backup OR legacy v3 base64 save codes.
+ */
+export function parseImportedSave(rawText) {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) throw new Error('Empty save input.');
+
+  let parsed = null;
+  if (trimmed.startsWith('{')) {
+    parsed = JSON.parse(trimmed);
+  } else {
+    // Support legacy v3 base64 string
+    const decoded = decodeURIComponent(escape(atob(trimmed)));
+    parsed = JSON.parse(decoded);
+  }
+
+  const migrated = migrateState(parsed);
+  if (!migrated) throw new Error('Invalid LEGACY 99 save structure.');
+  return migrated;
+}
