@@ -1,0 +1,3298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#09090B" />
+  <title>LEGACY 99</title>
+  <style>
+    :root {
+      --bg: #09090B;
+      --surface: #121216;
+      --surface-2: #1A1A22;
+      --surface-3: #23232E;
+      --border: #272734;
+      --text: #F4F4F5;
+      --muted: #9494A3;
+      --gold: #E5C07B;
+      --gold-dim: rgba(229, 192, 123, 0.14);
+      --green: #10B981;
+      --green-dim: rgba(16, 185, 129, 0.14);
+      --accent: #F97316;
+      --accent-dim: rgba(249, 115, 22, 0.16);
+      --blue: #60A5FA;
+      --blue-dim: rgba(96, 165, 250, 0.14);
+      --purple: #A78BFA;
+      --purple-dim: rgba(167, 139, 250, 0.16);
+      --red: #EF4444;
+      --red-dim: rgba(239, 68, 68, 0.15);
+      --bronze: #CD7F32;
+      --silver: #CBD5E1;
+      --radius: 14px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      height: 100%;
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input, textarea, select {
+      user-select: text;
+      -webkit-user-select: text;
+      font-family: inherit;
+    }
+
+    button {
+      font-family: inherit;
+      touch-action: manipulation;
+      cursor: pointer;
+      border: none;
+      outline: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      max-width: 520px;
+      margin: 0 auto;
+      background: var(--bg);
+      position: relative;
+    }
+
+    /* HUD */
+    .hud {
+      padding: calc(10px + var(--safe-top)) 14px 10px;
+      background: rgba(9, 9, 11, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .player-badge {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .ovr-pill {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: linear-gradient(145deg, #252118, #141418);
+      border: 1px solid rgba(229, 192, 123, 0.48);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ovr-num { font-size: 16px; font-weight: 850; color: var(--gold); line-height: 1; }
+    .ovr-lbl { font-size: 8px; letter-spacing: 0.08em; color: var(--muted); margin-top: 2px; }
+
+    .player-meta { min-width: 0; }
+    .player-name {
+      font-size: 14px;
+      font-weight: 750;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .player-sub {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .hud-metrics {
+      display: grid;
+      grid-template-columns: 1.15fr 0.95fr 0.9fr;
+      gap: 6px;
+    }
+
+    .metric-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 9px;
+    }
+    .metric-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .metric-val { font-size: 14px; font-weight: 750; margin-top: 2px; }
+    .metric-val.cash { color: var(--green); }
+    .metric-val.fans { color: var(--gold); }
+    .metric-val.tp { color: var(--blue); }
+
+    /* Main Scroll */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .main::-webkit-scrollbar { display: none; }
+
+    /* Cards & Pills */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 13px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .pill {
+      font-size: 10px;
+      font-weight: 750;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .pill.gold { background: var(--gold-dim); border-color: rgba(229,192,123,0.35); color: var(--gold); }
+    .pill.green { background: var(--green-dim); border-color: rgba(16,185,129,0.35); color: var(--green); }
+    .pill.accent { background: var(--accent-dim); border-color: rgba(249,115,22,0.4); color: var(--accent); }
+    .pill.blue { background: var(--blue-dim); border-color: rgba(96,165,250,0.4); color: var(--blue); }
+    .pill.purple { background: var(--purple-dim); border-color: rgba(167,139,250,0.45); color: var(--purple); }
+    .pill.red { background: var(--red-dim); border-color: rgba(239,68,68,0.35); color: var(--red); }
+
+    /* Badge Tiers */
+    .tier-badge {
+      font-size: 9.5px;
+      font-weight: 850;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .tier-0 { background: var(--surface-3); color: #666677; border: 1px solid var(--border); }
+    .tier-1 { background: rgba(205, 127, 50, 0.18); color: #E09B54; border: 1px solid rgba(205, 127, 50, 0.45); }
+    .tier-2 { background: rgba(203, 213, 225, 0.16); color: #E2E8F0; border: 1px solid rgba(203, 213, 225, 0.45); }
+    .tier-3 { background: rgba(229, 192, 123, 0.2); color: var(--gold); border: 1px solid rgba(229, 192, 123, 0.55); }
+    .tier-4 { background: rgba(167, 139, 250, 0.22); color: #C4B5FD; border: 1px solid rgba(167, 139, 250, 0.65); }
+    .tier-5 {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.35), rgba(249, 115, 22, 0.35));
+      color: #FCA5A5;
+      border: 1px solid rgba(249, 115, 22, 0.85);
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.25);
+    }
+
+    .badge-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .badge-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .badge-card.unlocked { border-color: rgba(229, 192, 123, 0.32); }
+    .badge-card.legend { border-color: rgba(249, 115, 22, 0.65); background: linear-gradient(155deg, #1E1515, #18161C); }
+    .badge-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+    .badge-name { font-size: 12px; font-weight: 800; line-height: 1.2; }
+    .badge-cat { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .badge-req { font-size: 10px; color: var(--muted); line-height: 1.3; margin-top: 2px; }
+
+    /* Sim Buttons */
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .sim-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 4px;
+      font-size: 12px;
+      font-weight: 800;
+      text-align: center;
+      transition: transform 0.06s;
+    }
+    .sim-btn:active { transform: scale(0.95); }
+    .sim-btn.primary { background: var(--gold); color: #09090B; border-color: var(--gold); }
+    .sim-btn.accent-fill { background: var(--accent); color: #09090B; border-color: var(--accent); }
+    .sim-btn.blue-fill { background: var(--blue); color: #09090B; border-color: var(--blue); }
+
+    /* Progress Bars */
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 7px 0;
+    }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--gold), #F59E0B); transition: width 0.2s ease; }
+    .progress-fill.green { background: linear-gradient(90deg, #059669, #34D399); }
+    .progress-fill.blue { background: linear-gradient(90deg, #3B82F6, #60A5FA); }
+
+    /* Stats Grid */
+    .avg-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .avg-cell {
+      background: var(--surface-2);
+      border-radius: 9px;
+      padding: 7px 4px;
+      text-align: center;
+    }
+    .avg-val { font-size: 14.5px; font-weight: 800; }
+    .avg-lbl { font-size: 9px; color: var(--muted); letter-spacing: 0.06em; margin-top: 2px; }
+
+    .last-game {
+      font-size: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      cursor: pointer;
+    }
+    .last-game:active { background: var(--surface-3); }
+
+    .res-badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+    .res-badge.win { background: var(--green-dim); color: var(--green); }
+    .res-badge.loss { background: var(--red-dim); color: var(--red); }
+
+    /* Subtabs */
+    .subtabs {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .subtab-btn {
+      flex: 1;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 750;
+      padding: 8px 4px;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+    .subtab-btn.active { background: var(--surface-2); color: var(--text); }
+
+    /* Item Rows */
+    .item-list { display: flex; flex-direction: column; gap: 7px; }
+    .row-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .row-item.alt { background: var(--surface-2); }
+    .row-info { min-width: 0; flex: 1; }
+    .row-title {
+      font-size: 13px;
+      font-weight: 750;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .row-lvl {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--gold);
+      background: var(--gold-dim);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+    .row-pot {
+      font-size: 10px;
+      font-weight: 750;
+      color: var(--blue);
+      background: var(--blue-dim);
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+    .row-desc { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+
+    .buy-btn {
+      background: var(--text);
+      color: #09090B;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      min-width: 82px;
+      text-align: center;
+      flex-shrink: 0;
+      line-height: 1.25;
+    }
+    .buy-btn:active:not(:disabled) { transform: scale(0.95); }
+    .buy-btn:disabled { background: var(--surface-2); color: #555564; border: 1px solid var(--border); cursor: default; }
+    .buy-btn.gold-btn { background: var(--gold); color: #09090B; }
+    .buy-btn.owned { background: var(--green-dim); color: var(--green); border: 1px solid rgba(16,185,129,0.35); }
+
+    /* Standings & Box Score Tables */
+    .table-row {
+      display: grid;
+      grid-template-columns: 24px 1fr 42px 54px 44px;
+      align-items: center;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      gap: 4px;
+    }
+    .table-row.head { font-size: 10px; color: var(--muted); font-weight: 750; text-transform: uppercase; padding-top: 2px; }
+    .table-row.mine { background: var(--gold-dim); border-radius: 8px; border-bottom-color: transparent; }
+    .table-row.cutline { border-bottom: 2px dashed rgba(249, 115, 22, 0.5); }
+    .table-row.clickable { cursor: pointer; }
+    .table-row.clickable:active { background: var(--surface-2); }
+
+    .box-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
+    .box-table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 410px; }
+    .box-table th {
+      text-align: right;
+      color: var(--muted);
+      font-size: 9.5px;
+      text-transform: uppercase;
+      padding: 6px 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .box-table th:first-child, .box-table td:first-child { text-align: left; }
+    .box-table td {
+      text-align: right;
+      padding: 6px 4px;
+      border-bottom: 1px solid rgba(39, 39, 52, 0.6);
+      white-space: nowrap;
+    }
+    .box-table tr.user-row td { background: rgba(229, 192, 123, 0.12); color: var(--gold); font-weight: 750; }
+    .box-table tr.total-row td { font-weight: 850; border-top: 1px solid var(--border); border-bottom: none; color: var(--text); }
+
+    .q-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 10px; background: var(--surface-2); border-radius: 10px; overflow: hidden; }
+    .q-table th, .q-table td { padding: 6px 6px; text-align: center; }
+    .q-table th { font-size: 10px; color: var(--muted); border-bottom: 1px solid var(--border); }
+    .q-table td:first-child, .q-table th:first-child { text-align: left; padding-left: 10px; font-weight: 800; }
+
+    /* Decision & Lock Cards */
+    .decision-card {
+      background: linear-gradient(180deg, #1D1912 0%, #131318 100%);
+      border: 1px solid rgba(229, 192, 123, 0.5);
+      border-radius: var(--radius);
+      padding: 13px;
+    }
+    .decision-tag { font-size: 10px; font-weight: 850; letter-spacing: 0.1em; color: var(--gold); margin-bottom: 5px; }
+    .decision-text { font-size: 13px; line-height: 1.4; margin-bottom: 10px; }
+    .decision-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .dec-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      color: var(--text);
+      text-align: left;
+    }
+    .dec-btn:active { transform: scale(0.97); }
+    .dec-btn-title { font-size: 12px; font-weight: 750; display: block; margin-bottom: 2px; }
+    .dec-btn-fx { font-size: 10px; color: var(--muted); display: block; }
+
+    .lock-card {
+      background: linear-gradient(160deg, #16161D, #101014);
+      border: 1px dashed #343444;
+      border-radius: var(--radius);
+      padding: 18px 14px;
+      text-align: center;
+    }
+    .lock-icon { font-size: 28px; margin-bottom: 6px; }
+    .lock-title { font-size: 16px; font-weight: 800; margin-bottom: 5px; }
+    .lock-sub { font-size: 12px; color: var(--muted); line-height: 1.45; margin-bottom: 14px; }
+    .req-list { text-align: left; display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
+    .req-item {
+      background: var(--surface-2);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Bracket & FIBA */
+    .series-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+    }
+    .series-box.mine { border-color: var(--gold); background: rgba(229, 192, 123, 0.08); }
+
+    .fiba-banner {
+      background: linear-gradient(145deg, #101B2D, #121218);
+      border: 1px solid rgba(96, 165, 250, 0.5);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+
+    /* Creator Screen */
+    .creator-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 60;
+      overflow-y: auto;
+      padding: calc(18px + var(--safe-top)) 16px calc(32px + var(--safe-bottom));
+      max-width: 520px;
+      margin: 0 auto;
+      display: none;
+    }
+    .creator-screen.open { display: block; }
+    .creator-logo { font-size: 26px; font-weight: 900; letter-spacing: 0.06em; color: var(--gold); margin-bottom: 2px; }
+    .creator-sub { font-size: 12px; color: var(--muted); margin-bottom: 16px; }
+
+    .pos-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .chip-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 9px;
+      padding: 9px 4px;
+      font-size: 12px;
+      font-weight: 800;
+      text-align: center;
+    }
+    .chip-btn.active { background: var(--gold-dim); border-color: var(--gold); color: var(--gold); }
+
+    .alloc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .alloc-row:last-child { border-bottom: none; }
+    .alloc-ctrls { display: flex; align-items: center; gap: 8px; }
+    .step-btn { width: 28px; height: 28px; border-radius: 7px; background: var(--surface-3); color: var(--text); font-size: 15px; font-weight: 800; }
+    .step-btn:disabled { opacity: 0.35; }
+
+    /* Inputs & Buttons */
+    .text-input, .select-input {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 11px;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .field-lbl { font-size: 11px; color: var(--muted); margin-bottom: 5px; display: block; font-weight: 600; }
+
+    .full-btn {
+      width: 100%;
+      background: var(--gold);
+      color: #09090B;
+      border-radius: 11px;
+      padding: 12px;
+      font-size: 13px;
+      font-weight: 850;
+    }
+    .full-btn.blue { background: var(--blue); }
+    .full-btn:disabled { opacity: 0.38; }
+
+    .sec-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 12px;
+      font-weight: 750;
+    }
+    .sec-btn.danger { color: var(--red); border-color: rgba(239,68,68,0.35); }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    /* Bottom Nav */
+    .nav {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      background: rgba(14, 14, 18, 0.97);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      padding: 6px 4px calc(8px + var(--safe-bottom));
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .nav-btn {
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 5px 2px;
+      border-radius: 9px;
+      position: relative;
+    }
+    .nav-btn.active { color: var(--gold); }
+    .nav-icon { font-size: 17px; line-height: 1; }
+    .nav-label { font-size: 9.5px; font-weight: 750; }
+    .nav-dot {
+      position: absolute;
+      top: 2px;
+      right: 18%;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: none;
+    }
+    .nav-dot.show { display: block; }
+
+    /* Trophy & History */
+    .trophy-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .trophy-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 4px;
+      text-align: center;
+    }
+    .trophy-val { font-size: 16px; font-weight: 850; color: var(--gold); }
+    .trophy-lbl { font-size: 8.5px; color: var(--muted); margin-top: 2px; }
+
+    .hist-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 11.5px;
+      gap: 6px;
+    }
+    .hist-row:last-child { border-bottom: none; }
+
+    /* Toast */
+    .toast-wrap {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: calc(100% - 28px);
+      max-width: 440px;
+      pointer-events: none;
+    }
+    .toast {
+      background: #1C1C25;
+      border: 1px solid rgba(229, 192, 123, 0.55);
+      color: var(--text);
+      padding: 10px 13px;
+      border-radius: 11px;
+      font-size: 12px;
+      font-weight: 650;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.6);
+    }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.84);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      z-index: 100;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px;
+      width: 100%;
+      max-width: 460px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .modal-title { font-size: 15px; font-weight: 850; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .modal-body { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
+    .modal-textarea {
+      width: 100%;
+      height: 105px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      padding: 10px;
+      font-size: 11px;
+      margin-bottom: 11px;
+      resize: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="toast-wrap" id="toast-wrap"></div>
+
+    <!-- Top HUD -->
+    <header class="hud">
+      <div class="hud-top">
+        <div class="player-badge">
+          <div class="ovr-pill">
+            <span class="ovr-num" id="hud-ovr">71</span>
+            <span class="ovr-lbl">OVR</span>
+          </div>
+          <div class="player-meta">
+            <div class="player-name" id="hud-name">ROOKIE #99</div>
+            <div class="player-sub" id="hud-sub">2026-27 • LAC • Age 19</div>
+          </div>
+        </div>
+        <span class="pill gold" id="hud-role">BENCH</span>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="metric-box">
+          <div class="metric-label">Net Cash</div>
+          <div class="metric-val cash" id="hud-cash">$50K</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Fans</div>
+          <div class="metric-val fans" id="hud-fans">4.5K</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Train XP</div>
+          <div class="metric-val tp" id="hud-tp">140 TP</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scroll View -->
+    <main class="main" id="main-view"></main>
+
+    <!-- Bottom Nav -->
+    <nav class="nav">
+      <button class="nav-btn active" id="nav-career" onclick="app.setTab('career')">
+        <span class="nav-icon">🏀</span>
+        <span class="nav-label">Career</span>
+        <span class="nav-dot" id="dot-career"></span>
+      </button>
+      <button class="nav-btn" id="nav-league" onclick="app.setTab('league')">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">League</span>
+        <span class="nav-dot" id="dot-league"></span>
+      </button>
+      <button class="nav-btn" id="nav-brand" onclick="app.setTab('brand')">
+        <span class="nav-icon">🧥</span>
+        <span class="nav-label">Brand</span>
+        <span class="nav-dot" id="dot-brand"></span>
+      </button>
+      <button class="nav-btn" id="nav-deals" onclick="app.setTab('deals')">
+        <span class="nav-icon">🤝</span>
+        <span class="nav-label">Deals</span>
+        <span class="nav-dot" id="dot-deals"></span>
+      </button>
+      <button class="nav-btn" id="nav-legacy" onclick="app.setTab('legacy')">
+        <span class="nav-icon">🏆</span>
+        <span class="nav-label">Legacy</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Player Creator Overlay -->
+  <div class="creator-screen" id="creator-screen"></div>
+
+  <!-- Generic Modal -->
+  <div class="modal-bg" id="modal-bg">
+    <div class="modal-box" id="modal-box"></div>
+  </div>
+
+  <script>
+    const SAVE_KEY = 'legacy99_v3_save';
+    const SALARY_CAP = 145000000;
+    const LUXURY_TAX = 175000000;
+
+    // 12 FIBA National Teams (with flag, base depth strength, and call-up OVR threshold)
+    const COUNTRIES = [
+      { id:'BRA', name:'Brazil', flag:'🇧🇷', callOvr:72, baseOvr:79, stars:[
+        {n:'Yago Santos',p:'PG',o:80,a:27},{n:'Bruno Caboclo',p:'C',o:82,a:31},{n:'Gui Santos',p:'SF',o:79,a:24},
+        {n:'Didi Louzada',p:'SG',o:77,a:27},{n:'Lucas Dias',p:'PF',o:78,a:31},{n:'Georginho de Paula',p:'PG',o:78,a:30}
+      ]},
+      { id:'USA', name:'USA', flag:'🇺🇸', callOvr:86, baseOvr:91, stars:[] },
+      { id:'FRA', name:'France', flag:'🇫🇷', callOvr:80, baseOvr:86, stars:[
+        {n:'Evan Fournier',p:'SG',o:80,a:34},{n:'Guerschon Yabusele',p:'PF',o:82,a:31},{n:'Mathias Lessort',p:'C',o:83,a:31}
+      ]},
+      { id:'SRB', name:'Serbia', flag:'🇷🇸', callOvr:79, baseOvr:86, stars:[
+        {n:'Bogdan Bogdanovic',p:'SG',o:83,a:34},{n:'Vasilije Micic',p:'PG',o:82,a:32},{n:'Nikola Jovic',p:'PF',o:81,a:23},{n:'Nikola Milutinov',p:'C',o:81,a:32}
+      ]},
+      { id:'CAN', name:'Canada', flag:'🇨🇦', callOvr:81, baseOvr:87, stars:[
+        {n:'Luguentz Dort',p:'SG',o:82,a:27},{n:'Kelly Olynyk',p:'C',o:78,a:35}
+      ]},
+      { id:'GER', name:'Germany', flag:'🇩🇪', callOvr:78, baseOvr:84, stars:[
+        {n:'Dennis Schroder',p:'PG',o:83,a:33},{n:'Moritz Wagner',p:'C',o:81,a:29},{n:'Andreas Obst',p:'SG',o:80,a:30},{n:'Daniel Theis',p:'C',o:78,a:34}
+      ]},
+      { id:'ESP', name:'Spain', flag:'🇪🇸', callOvr:75, baseOvr:82, stars:[
+        {n:'Willy Hernangomez',p:'C',o:81,a:32},{n:'Juancho Hernangomez',p:'PF',o:79,a:31},{n:'Lorenzo Brown',p:'PG',o:80,a:36},{n:'Usman Garuba',p:'C',o:79,a:24}
+      ]},
+      { id:'AUS', name:'Australia', flag:'🇦🇺', callOvr:77, baseOvr:83, stars:[
+        {n:'Patty Mills',p:'PG',o:78,a:38},{n:'Jock Landale',p:'C',o:79,a:31},{n:'Josh Green',p:'SG',o:79,a:26}
+      ]},
+      { id:'ITA', name:'Italy', flag:'🇮🇹', callOvr:74, baseOvr:81, stars:[
+        {n:'Simone Fontecchio',p:'SF',o:82,a:31},{n:'Nico Mannion',p:'PG',o:79,a:25},{n:'Nicolo Melli',p:'PF',o:79,a:35},{n:'Gabriele Procida',p:'SG',o:79,a:24}
+      ]},
+      { id:'GRE', name:'Greece', flag:'🇬🇷', callOvr:75, baseOvr:82, stars:[
+        {n:'Kostas Sloukas',p:'PG',o:81,a:36},{n:'Georgios Papagiannis',p:'C',o:79,a:29},{n:'Kostas Papanikolaou',p:'SF',o:78,a:36}
+      ]},
+      { id:'SLO', name:'Slovenia', flag:'🇸🇮', callOvr:74, baseOvr:82, stars:[
+        {n:'Klemen Prepelic',p:'SG',o:79,a:34},{n:'Vlatko Cancar',p:'PF',o:78,a:29},{n:'Mike Tobey',p:'C',o:78,a:32}
+      ]},
+      { id:'ARG', name:'Argentina', flag:'🇦🇷', callOvr:73, baseOvr:80, stars:[
+        {n:'Facundo Campazzo',p:'PG',o:83,a:35},{n:'Gabriel Deck',p:'SF',o:82,a:31},{n:'Nicolas Laprovittola',p:'SG',o:81,a:36},{n:'Luca Vildoza',p:'PG',o:79,a:31}
+      ]}
+    ];
+
+    // NBA 2K27 Core 30-Team Seed (Hydrated to full 13-man rosters on league creation!)
+    const NBA_SEED = [
+      { id:'BOS', city:'Boston', name:'Celtics', conf:'East', roster:[
+        {n:'Jayson Tatum',p:'PF',o:95,a:28,nat:'USA'},{n:'Paul George',p:'SF',o:84,a:36,nat:'USA'},{n:'Derrick White',p:'PG',o:83,a:32,nat:'USA'},
+        {n:'Payton Pritchard',p:'PG',o:80,a:28,nat:'USA'},{n:'Neemias Queta',p:'C',o:80,a:27,nat:'ESP'},{n:'Mitchell Robinson',p:'C',o:79,a:28,nat:'USA'}
+      ]},
+      { id:'MIA', city:'Miami', name:'Heat', conf:'East', roster:[
+        {n:'Giannis Antetokounmpo',p:'PF',o:97,a:31,nat:'GRE'},{n:'Bam Adebayo',p:'C',o:88,a:29,nat:'USA'},{n:'Davion Mitchell',p:'PG',o:83,a:28,nat:'USA'},
+        {n:'Klay Thompson',p:'SG',o:80,a:36,nat:'USA'},{n:'Andrew Wiggins',p:'SF',o:78,a:31,nat:'CAN'},{n:'Bobby Portis Jr.',p:'PF',o:78,a:31,nat:'USA'}
+      ]},
+      { id:'NYK', city:'New York', name:'Knicks', conf:'East', roster:[
+        {n:'Karl-Anthony Towns',p:'C',o:93,a:31,nat:'USA'},{n:'Jalen Brunson',p:'PG',o:93,a:30,nat:'USA'},{n:'OG Anunoby',p:'SF',o:87,a:29,nat:'CAN'},
+        {n:'Josh Hart',p:'SG',o:80,a:31,nat:'USA'},{n:'Mikal Bridges',p:'SF',o:79,a:30,nat:'USA'},{n:'Landry Shamet',p:'SG',o:79,a:29,nat:'USA'}
+      ]},
+      { id:'PHI', city:'Philadelphia', name:'76ers', conf:'East', roster:[
+        {n:'Tyrese Maxey',p:'PG',o:92,a:26,nat:'USA'},{n:'Jaylen Brown',p:'SF',o:91,a:30,nat:'USA'},{n:'LeBron James',p:'PF',o:90,a:41,nat:'USA'},
+        {n:'Joel Embiid',p:'C',o:90,a:32,nat:'USA'},{n:'V.J. Edgecombe',p:'SG',o:83,a:21,nat:'USA'},{n:'Anfernee Simons',p:'SG',o:77,a:27,nat:'USA'}
+      ]},
+      { id:'DET', city:'Detroit', name:'Pistons', conf:'East', roster:[
+        {n:'Cade Cunningham',p:'PG',o:95,a:25,nat:'USA'},{n:'Ausar Thompson',p:'SF',o:86,a:23,nat:'USA'},{n:'Jalen Duren',p:'C',o:85,a:23,nat:'USA'},
+        {n:'Daniss Jenkins',p:'PG',o:81,a:25,nat:'USA'},{n:'Duncan Robinson',p:'SG',o:81,a:32,nat:'USA'},{n:'John Collins',p:'PF',o:80,a:29,nat:'USA'}
+      ]},
+      { id:'CLE', city:'Cleveland', name:'Cavaliers', conf:'East', roster:[
+        {n:'Donovan Mitchell',p:'SG',o:91,a:30,nat:'USA'},{n:'Evan Mobley',p:'PF',o:86,a:25,nat:'USA'},{n:'Jarrett Allen',p:'C',o:84,a:28,nat:'USA'},
+        {n:'James Harden',p:'PG',o:83,a:37,nat:'USA'},{n:'Meleek Thomas',p:'SF',o:79,a:20,nat:'USA'},{n:'Peyton Watson',p:'SF',o:77,a:24,nat:'USA'}
+      ]},
+      { id:'ORL', city:'Orlando', name:'Magic', conf:'East', roster:[
+        {n:'Franz Wagner',p:'SF',o:89,a:25,nat:'GER'},{n:'Paolo Banchero',p:'PF',o:87,a:24,nat:'USA'},{n:'Desmond Bane',p:'SG',o:84,a:28,nat:'USA'},
+        {n:'Wendell Carter Jr.',p:'C',o:81,a:27,nat:'USA'},{n:'Jalen Suggs',p:'PG',o:80,a:25,nat:'USA'},{n:'Anthony Black',p:'SG',o:80,a:22,nat:'USA'}
+      ]},
+      { id:'IND', city:'Indiana', name:'Pacers', conf:'East', roster:[
+        {n:'Tyrese Haliburton',p:'PG',o:91,a:26,nat:'USA'},{n:'Pascal Siakam',p:'PF',o:88,a:32,nat:'FRA'},{n:'Ivica Zubac',p:'C',o:84,a:29,nat:'SRB'},
+        {n:'Andrew Nembhard',p:'SG',o:80,a:26,nat:'CAN'},{n:'Obi Toppin',p:'PF',o:79,a:28,nat:'USA'},{n:'Kelly Oubre Jr.',p:'SF',o:79,a:31,nat:'USA'}
+      ]},
+      { id:'TOR', city:'Toronto', name:'Raptors', conf:'East', roster:[
+        {n:'Kawhi Leonard',p:'SF',o:93,a:35,nat:'USA'},{n:'Scottie Barnes',p:'PF',o:92,a:25,nat:'USA'},{n:'Immanuel Quickley',p:'PG',o:82,a:27,nat:'USA'},
+        {n:'R.J. Barrett',p:'SG',o:82,a:26,nat:'CAN'},{n:'Jakob Poeltl',p:'C',o:81,a:31,nat:'GER'},{n:'Collin Murray-Boyles',p:'PF',o:79,a:21,nat:'USA'}
+      ]},
+      { id:'WAS', city:'Washington', name:'Wizards', conf:'East', roster:[
+        {n:'Anthony Davis',p:'C',o:92,a:33,nat:'USA'},{n:'Trae Young',p:'PG',o:86,a:28,nat:'USA'},{n:'AJ Dybantsa',p:'SF',o:82,a:19,nat:'USA'},
+        {n:'Kyshawn George',p:'SG',o:82,a:23,nat:'CAN'},{n:'Alexandre Sarr',p:'C',o:79,a:21,nat:'FRA'},{n:'Deandre Ayton',p:'C',o:76,a:28,nat:'USA'}
+      ]},
+      { id:'ATL', city:'Atlanta', name:'Hawks', conf:'East', roster:[
+        {n:'Jalen Johnson',p:'PF',o:86,a:24,nat:'USA'},{n:'Nickeil Alexander-Walker',p:'SG',o:84,a:28,nat:'CAN'},{n:'Dyson Daniels',p:'SF',o:84,a:23,nat:'AUS'},
+        {n:'C.J. McCollum',p:'PG',o:82,a:35,nat:'USA'},{n:'Onyeka Okongwu',p:'C',o:81,a:26,nat:'USA'},{n:'Aaron Wiggins',p:'SF',o:80,a:27,nat:'USA'}
+      ]},
+      { id:'CHA', city:'Charlotte', name:'Hornets', conf:'East', roster:[
+        {n:'Kon Knueppel',p:'SG',o:84,a:21,nat:'USA'},{n:'Coby White',p:'PG',o:82,a:26,nat:'USA'},{n:'Brandon Miller',p:'SF',o:82,a:24,nat:'USA'},
+        {n:'Naz Reid',p:'PF',o:81,a:27,nat:'USA'},{n:'Moussa Diabate',p:'C',o:81,a:24,nat:'FRA'},{n:'Grayson Allen',p:'SG',o:79,a:31,nat:'USA'}
+      ]},
+      { id:'BKN', city:'Brooklyn', name:'Nets', conf:'East', roster:[
+        {n:'Julius Randle',p:'PF',o:84,a:32,nat:'USA'},{n:'Trey Murphy III',p:'SF',o:82,a:26,nat:'USA'},{n:'Mikel Brown Jr.',p:'PG',o:80,a:20,nat:'USA'},
+        {n:'Day\'Ron Sharpe',p:'C',o:80,a:25,nat:'USA'},{n:'Nolan Traore',p:'PG',o:78,a:20,nat:'FRA'},{n:'Jordan Poole',p:'SG',o:76,a:27,nat:'USA'}
+      ]},
+      { id:'MIL', city:'Milwaukee', name:'Bucks', conf:'East', roster:[
+        {n:'Tyler Herro',p:'SG',o:84,a:26,nat:'USA'},{n:'Jaime Jaquez Jr.',p:'SF',o:80,a:25,nat:'USA'},{n:'Brayden Burries',p:'PG',o:80,a:20,nat:'USA'},
+        {n:'Kel\'el Ware',p:'C',o:79,a:22,nat:'USA'},{n:'Kyle Kuzma',p:'PF',o:79,a:31,nat:'USA'},{n:'Myles Turner',p:'C',o:77,a:30,nat:'USA'}
+      ]},
+      { id:'CHI', city:'Chicago', name:'Bulls', conf:'East', roster:[
+        {n:'Josh Giddey',p:'PG',o:83,a:24,nat:'AUS'},{n:'Norman Powell',p:'SG',o:83,a:33,nat:'USA'},{n:'Caleb Wilson',p:'PF',o:82,a:20,nat:'USA'},
+        {n:'Matas Buzelis',p:'SF',o:81,a:22,nat:'USA'},{n:'Buddy Hield',p:'SG',o:79,a:33,nat:'USA'},{n:'Jordan Hawkins',p:'SG',o:77,a:24,nat:'USA'}
+      ]},
+      { id:'SAS', city:'San Antonio', name:'Spurs', conf:'West', roster:[
+        {n:'Victor Wembanyama',p:'C',o:98,a:22,nat:'FRA'},{n:'Stephon Castle',p:'SG',o:88,a:22,nat:'USA'},{n:'Dylan Harper',p:'PG',o:87,a:20,nat:'USA'},
+        {n:'Devin Vassell',p:'SF',o:82,a:26,nat:'USA'},{n:'Tobias Harris',p:'PF',o:81,a:34,nat:'USA'},{n:'De\'Aaron Fox',p:'PG',o:80,a:28,nat:'USA'}
+      ]},
+      { id:'OKC', city:'Oklahoma City', name:'Thunder', conf:'West', roster:[
+        {n:'Shai Gilgeous-Alexander',p:'PG',o:96,a:28,nat:'CAN'},{n:'Chet Holmgren',p:'PF',o:86,a:24,nat:'USA'},{n:'Jalen Williams',p:'SF',o:85,a:25,nat:'USA'},
+        {n:'Ajay Mitchell',p:'SG',o:83,a:24,nat:'FRA'},{n:'Isaiah Hartenstein',p:'C',o:82,a:28,nat:'GER'},{n:'Alex Caruso',p:'SG',o:81,a:32,nat:'USA'}
+      ]},
+      { id:'LAL', city:'Los Angeles', name:'Lakers', conf:'West', roster:[
+        {n:'Luka Doncic',p:'PG',o:97,a:27,nat:'SLO'},{n:'Austin Reaves',p:'SG',o:89,a:28,nat:'USA'},{n:'Walker Kessler',p:'C',o:85,a:25,nat:'USA'},
+        {n:'Quentin Grimes',p:'SF',o:79,a:26,nat:'USA'},{n:'Collin Sexton',p:'PG',o:77,a:27,nat:'USA'},{n:'Matisse Thybulle',p:'SF',o:77,a:29,nat:'AUS'}
+      ]},
+      { id:'GSW', city:'Golden State', name:'Warriors', conf:'West', roster:[
+        {n:'Stephen Curry',p:'PG',o:96,a:38,nat:'USA'},{n:'Jimmy Butler',p:'SF',o:85,a:37,nat:'USA'},{n:'Yaxel Lendeborg',p:'PF',o:84,a:23,nat:'USA'},
+        {n:'Brandin Podziemski',p:'SG',o:82,a:23,nat:'USA'},{n:'Kristaps Porzingis',p:'C',o:81,a:31,nat:'SRB'},{n:'Draymond Green',p:'PF',o:79,a:36,nat:'USA'}
+      ]},
+      { id:'DEN', city:'Denver', name:'Nuggets', conf:'West', roster:[
+        {n:'Nikola Jokic',p:'C',o:95,a:31,nat:'SRB'},{n:'Jamal Murray',p:'PG',o:91,a:29,nat:'CAN'},{n:'Cameron Johnson',p:'SF',o:79,a:30,nat:'USA'},
+        {n:'Christian Braun',p:'SG',o:79,a:25,nat:'USA'},{n:'Rui Hachimura',p:'PF',o:78,a:28,nat:'USA'},{n:'DeMar DeRozan',p:'SF',o:77,a:37,nat:'USA'}
+      ]},
+      { id:'MIN', city:'Minnesota', name:'Timberwolves', conf:'West', roster:[
+        {n:'Anthony Edwards',p:'SG',o:95,a:25,nat:'USA'},{n:'LaMelo Ball',p:'PG',o:86,a:25,nat:'USA'},{n:'Jaden McDaniels',p:'SF',o:86,a:26,nat:'USA'},
+        {n:'Ayo Dosunmu',p:'SG',o:85,a:26,nat:'USA'},{n:'Rudy Gobert',p:'C',o:83,a:34,nat:'FRA'},{n:'Jonathan Kuminga',p:'PF',o:81,a:24,nat:'USA'}
+      ]},
+      { id:'HOU', city:'Houston', name:'Rockets', conf:'West', roster:[
+        {n:'Kevin Durant',p:'SF',o:92,a:38,nat:'USA'},{n:'Alperen Sengun',p:'C',o:91,a:24,nat:'GRE'},{n:'Amen Thompson',p:'SG',o:88,a:23,nat:'USA'},
+        {n:'Jabari Smith Jr.',p:'PF',o:82,a:23,nat:'USA'},{n:'Fred VanVleet',p:'PG',o:80,a:32,nat:'USA'},{n:'Tari Eason',p:'PF',o:79,a:25,nat:'USA'}
+      ]},
+      { id:'DAL', city:'Dallas', name:'Mavericks', conf:'West', roster:[
+        {n:'Cooper Flagg',p:'SF',o:92,a:19,nat:'USA'},{n:'Kyrie Irving',p:'PG',o:86,a:34,nat:'USA'},{n:'P.J. Washington',p:'PF',o:81,a:28,nat:'USA'},
+        {n:'Daniel Gafford',p:'C',o:81,a:28,nat:'USA'},{n:'Dereck Lively II',p:'C',o:79,a:22,nat:'USA'},{n:'Santi Aldama',p:'PF',o:78,a:25,nat:'ESP'}
+      ]},
+      { id:'PHX', city:'Phoenix', name:'Suns', conf:'West', roster:[
+        {n:'Devin Booker',p:'SG',o:92,a:30,nat:'USA'},{n:'Dillon Brooks',p:'SF',o:83,a:30,nat:'CAN'},{n:'Miles Bridges',p:'PF',o:81,a:28,nat:'USA'},
+        {n:'Dejounte Murray',p:'PG',o:80,a:30,nat:'USA'},{n:'Mark Williams',p:'C',o:78,a:25,nat:'USA'},{n:'Khaman Maluach',p:'C',o:77,a:20,nat:'USA'}
+      ]},
+      { id:'POR', city:'Portland', name:'Trail Blazers', conf:'West', roster:[
+        {n:'Deni Avdija',p:'SF',o:89,a:25,nat:'SRB'},{n:'Damian Lillard',p:'PG',o:87,a:36,nat:'USA'},{n:'Donovan Clingan',p:'C',o:85,a:22,nat:'USA'},
+        {n:'Ja Morant',p:'PG',o:84,a:27,nat:'USA'},{n:'Jrue Holiday',p:'SG',o:82,a:36,nat:'USA'},{n:'Shaedon Sharpe',p:'SG',o:81,a:23,nat:'CAN'}
+      ]},
+      { id:'MEM', city:'Memphis', name:'Grizzlies', conf:'West', roster:[
+        {n:'Cedric Coward',p:'SG',o:86,a:23,nat:'USA'},{n:'Ty Jerome',p:'PG',o:86,a:29,nat:'USA'},{n:'Cameron Boozer',p:'PF',o:84,a:19,nat:'USA'},
+        {n:'Cam Spencer',p:'SG',o:83,a:26,nat:'USA'},{n:'Zach Edey',p:'C',o:80,a:24,nat:'CAN'},{n:'Jerami Grant',p:'PF',o:79,a:32,nat:'USA'}
+      ]},
+      { id:'NOP', city:'New Orleans', name:'Pelicans', conf:'West', roster:[
+        {n:'Zion Williamson',p:'PF',o:88,a:26,nat:'USA'},{n:'Michael Porter Jr.',p:'SF',o:84,a:28,nat:'USA'},{n:'Derik Queen',p:'C',o:80,a:21,nat:'USA'},
+        {n:'Saddiq Bey',p:'SF',o:80,a:27,nat:'USA'},{n:'Jeremiah Fears',p:'PG',o:80,a:20,nat:'USA'},{n:'Jalen Green',p:'SG',o:79,a:24,nat:'USA'}
+      ]},
+      { id:'SAC', city:'Sacramento', name:'Kings', conf:'West', roster:[
+        {n:'Darius Acuff Jr.',p:'PG',o:86,a:20,nat:'USA'},{n:'Domantas Sabonis',p:'C',o:84,a:30,nat:'ESP'},{n:'Zach LaVine',p:'SG',o:83,a:31,nat:'USA'},
+        {n:'Maxime Raynaud',p:'C',o:79,a:23,nat:'FRA'},{n:'De\'Andre Hunter',p:'SF',o:78,a:29,nat:'USA'},{n:'Keegan Murray',p:'PF',o:77,a:26,nat:'USA'}
+      ]},
+      { id:'UTA', city:'Utah', name:'Jazz', conf:'West', roster:[
+        {n:'Jaren Jackson Jr.',p:'PF',o:86,a:27,nat:'USA'},{n:'Keyonte George',p:'PG',o:85,a:23,nat:'USA'},{n:'Lauri Markkanen',p:'SF',o:83,a:29,nat:'GER'},
+        {n:'Jusuf Nurkic',p:'C',o:80,a:32,nat:'SRB'},{n:'Darryn Peterson',p:'SG',o:80,a:19,nat:'USA'},{n:'Ace Bailey',p:'SF',o:80,a:20,nat:'USA'}
+      ]},
+      { id:'LAC', city:'LA', name:'Clippers', conf:'West', roster:[
+        {n:'Darius Garland',p:'PG',o:84,a:26,nat:'USA'},{n:'Brandon Ingram',p:'SF',o:84,a:29,nat:'USA'},{n:'Brook Lopez',p:'C',o:80,a:38,nat:'USA'},
+        {n:'Aaron Gordon',p:'PF',o:79,a:31,nat:'USA'},{n:'Isaiah Jackson',p:'C',o:78,a:24,nat:'USA'},{n:'Keaton Wagler',p:'SG',o:77,a:20,nat:'USA'}
+      ]}
+    ];
+
+    // NBA 2K-style Badges (Bronze -> Silver -> Gold -> HOF -> Legend)
+    // Thresholds: [Bronze, Silver, Gold, HOF, Legend] on primary attr (Legend also checks secondary attr if defined)
+    const BADGES = [
+      { id:'deadeye', name:'Deadeye', cat:'Shooting', attr:'shooting', req:[72,80,87,93,97], desc:'+FG% & +PPG on contested jumpers', fx:{ ppg:0.65, fgPct:0.012 } },
+      { id:'limitless', name:'Limitless Range', cat:'Shooting', attr:'shooting', req:[76,83,89,94,98], desc:'+3PM volume & +3P% from deep', fx:{ tpm:0.32, fgPct:0.008 } },
+      { id:'smooth', name:'Smooth Operator', cat:'Shooting', attr:'shooting', attr2:'playmaking', req:[73,80,86,92,96], req2:84, desc:'Pull-up mid-range & shot creation', fx:{ ppg:0.55, fgPct:0.01 } },
+      { id:'posterizer', name:'Posterizer', cat:'Finishing', attr:'finishing', attr2:'athleticism', req:[74,81,87,93,97], req2:86, desc:'Explosive rim finishes & highlight hype', fx:{ ppg:0.6, fgPct:0.012, fans:35 } },
+      { id:'paint_prodigy', name:'Paint Prodigy', cat:'Finishing', attr:'finishing', req:[72,79,86,92,96], desc:'High-efficiency layups & paint touch', fx:{ ppg:0.5, fgPct:0.014 } },
+      { id:'physical_fin', name:'Physical Finisher', cat:'Finishing', attr:'finishing', attr2:'athleticism', req:[70,78,85,91,96], req2:82, desc:'Contact layups & extra free throws', fx:{ ppg:0.55 } },
+      { id:'dimer', name:'Dimer', cat:'Playmaking', attr:'playmaking', req:[71,78,85,91,96], desc:'+APG and boosts teammate scoring', fx:{ apg:0.55, teamBoost:0.35 } },
+      { id:'ankle', name:'Ankle Assassin', cat:'Playmaking', attr:'playmaking', attr2:'athleticism', req:[74,81,88,93,97], req2:84, desc:'Creates separation & cuts turnovers', fx:{ ppg:0.4, tov:-0.18, fans:25 } },
+      { id:'versatile', name:'Versatile Visionary', cat:'Playmaking', attr:'playmaking', req:[75,82,89,94,98], desc:'Elite skip passes & playmaking IQ', fx:{ apg:0.6, tov:-0.15 } },
+      { id:'menace', name:'On-Ball Menace', cat:'Defense', attr:'perimDef', req:[72,79,86,92,97], desc:'Locks up scorers & boosts team wins', fx:{ spg:0.22, teamBoost:0.45 } },
+      { id:'interceptor', name:'Interceptor', cat:'Defense', attr:'perimDef', attr2:'athleticism', req:[73,80,87,93,97], req2:82, desc:'Passing-lane steals & transition pts', fx:{ spg:0.28, ppg:0.25 } },
+      { id:'patroller', name:'Paint Patroller', cat:'Defense', attr:'intDef', req:[72,80,87,93,97], desc:'Rim protection & shot blocking', fx:{ bpg:0.3, teamBoost:0.45 } },
+      { id:'rebound', name:'Rebound Chaser', cat:'Rebounding', attr:'intDef', attr2:'athleticism', req:[71,78,85,91,96], req2:80, desc:'Dominates offensive & defensive glass', fx:{ rpg:0.65 } },
+      { id:'pogo', name:'High-Flying Denier', cat:'Physical', attr:'athleticism', attr2:'intDef', req:[75,82,88,94,98], req2:84, desc:'Chase-down blocks & all-around energy', fx:{ bpg:0.22, rpg:0.3, fans:20 } }
+    ];
+
+    const TIER_NAMES = ['Locked', 'Bronze', 'Silver', 'Gold', 'HOF', 'Legend'];
+
+    const ARCHETYPES = {
+      '2-Way Creator':  { shooting:71, finishing:71, playmaking:68, perimDef:72, intDef:67, athleticism:72 },
+      '3-Level Scorer': { shooting:75, finishing:72, playmaking:69, perimDef:65, intDef:62, athleticism:71 },
+      'Floor General':  { shooting:71, finishing:67, playmaking:76, perimDef:70, intDef:60, athleticism:71 },
+      'Lockdown Wing':  { shooting:69, finishing:70, playmaking:65, perimDef:77, intDef:73, athleticism:73 },
+      'Stretch Big':    { shooting:73, finishing:72, playmaking:63, perimDef:64, intDef:76, athleticism:68 }
+    };
+
+    const ATTR_META = [
+      { k:'shooting', label:'Shooting (3PT & Mid)', desc:'Scoring, 3PM & Shooting Badges' },
+      { k:'finishing', label:'Finishing & Paint', desc:'Rim FG%, FT & Finishing Badges' },
+      { k:'playmaking', label:'Playmaking & IQ', desc:'Assists, low TOV & Playmaking Badges' },
+      { k:'perimDef', label:'Perimeter Defense', desc:'Steals, clamps & Wing Defense Badges' },
+      { k:'intDef', label:'Interior Defense', desc:'Rebounds, blocks & Paint Badges' },
+      { k:'athleticism', label:'Athleticism', desc:'Stamina, synergy & Legend thresholds' }
+    ];
+
+    const SPONSORS = [
+      { id:'local', name:'Neighborhood Sneaker Shop', desc:'Local tunnel-fit partnership', perGame:4500, fansGame:220, reqOvr:75, reqFans:18000, bonus:25000 },
+      { id:'hydra', name:'Apex Hydration', desc:'National sports drink commercials', perGame:14000, fansGame:650, reqOvr:79, reqFans:75000, bonus:85000 },
+      { id:'audio', name:'Noir Studio Audio', desc:'Pregame headphones & billboards', perGame:32000, fansGame:1600, reqOvr:83, reqFans:220000, bonus:240000 },
+      { id:'watch', name:'Chrono Geneve', desc:'Luxury watch ambassador', perGame:70000, fansGame:3800, reqOvr:87, reqFans:600000, bonus:650000 },
+      { id:'shoe', name:'Global Signature Sneaker', desc:'Your own official NBA signature line', perGame:165000, fansGame:9500, reqOvr:91, reqFans:1600000, bonus:2200000 },
+      { id:'maison', name:'Milan Luxury Maison', desc:'Global fashion house face in Milan & Paris', perGame:340000, fansGame:22000, reqOvr:95, reqFans:4500000, bonus:6000000 }
+    ];
+
+    const BRAND_DROPS = [
+      { id:'core', name:'Drop 01 • Heavyweight Core Capsule', units:1200, price:110, launchCost:65000, reqFans:150000, hypeGain:18000 },
+      { id:'footwear', name:'Drop 02 • Low-Top Court Runner', units:2600, price:240, launchCost:290000, reqFans:380000, hypeGain:52000 },
+      { id:'tailored', name:'Drop 03 • Tunnel Tailoring Edit', units:4200, price:480, launchCost:980000, reqFans:950000, hypeGain:140000 },
+      { id:'milan', name:'Drop 04 • Milan Fashion Week Collection', units:7000, price:890, launchCost:3200000, reqFans:2400000, hypeGain:380000 },
+      { id:'archive', name:'Drop 05 • Atelier 99 Couture Archive', units:10000, price:1850, launchCost:9500000, reqFans:6000000, hypeGain:950000 }
+    ];
+
+    const FIRST_NAMES = ['Marcus','Jaden','Trey','Kaleb','Darius','Isaiah','Caleb','Nolan','Bryce','Xavier','Luka','Matteo','Soren','Devon','Malik','Eli','Jalen','Cam','Roman','Tariq','Andre','Cole','Ty','Gabe','Kobe','Vince','Dante','Leo','Nico','Braxton'];
+    const LAST_NAMES = ['Vance','Sterling','Brooks','Mercer','Hayes','Kowalski','Silva','Diallo','Sato','Vargas','Knight','Cole','Cross','Bell','Grant','Moreau','Keller','Tate','Benson','Voss','Parker','Reed','Mendez','Carter','Foster','Walker','Price','Monroe','Pierce','Ross'];
+
+    const DILEMMAS = [
+      {
+        tag:'MEDIA • PRESS ROOM',
+        text:'A national podcast invites you to talk candidly about your role and the locker room.',
+        a:{ label:'Do the podcast', fx:'+12% Fans, -2 Team Chemistry', run:(s)=>{ const g=Math.max(3500,Math.floor(s.fans*0.12)); s.fans+=g; s.chemistry=Math.max(40,s.chemistry-2); app.toast(`Clip went viral! +${fmt(g)} fans`); }},
+        b:{ label:'Keep it in-house', fx:'+4 Chemistry, +65 Training XP', run:(s)=>{ s.chemistry=Math.min(100,s.chemistry+4); s.tp+=65; app.toast('Coach praised your maturity. +65 TP'); }}
+      },
+      {
+        tag:'OFF-COURT • FASHION',
+        text:'A top creative director offers to style your tunnel fits for a national TV stretch.',
+        a:{ label:'Invest in styling ($35K)', fx:'+18% Fans & cultural buzz', run:(s)=>{ if(s.cash>=35000){ s.cash-=35000; const g=Math.max(8000,Math.floor(s.fans*0.18)); s.fans+=g; app.toast(`Best dressed in the league! +${fmt(g)} fans`); } else { app.toast('Not enough cash — declined.'); } }},
+        b:{ label:'Keep it low-key', fx:'+85 Training XP from extra gym work', run:(s)=>{ s.tp+=85; app.toast('Locked in at the gym. +85 TP'); }}
+      },
+      {
+        tag:'TRAINING • FILM STUDY',
+        text:'An NBA Hall-of-Famer invites you to a private off-day skill breakdown session.',
+        a:{ label:'Pay trainer fee ($60K)', fx:'+185 Training XP immediately', run:(s)=>{ if(s.cash>=60000){ s.cash-=60000; s.tp+=185; app.toast('Elite footwork session! +185 TP'); } else { s.tp+=45; app.toast('Studied film solo. +45 TP'); } }},
+        b:{ label:'Rest & recover', fx:'+5 Chemistry & +55 TP', run:(s)=>{ s.chemistry=Math.min(100,s.chemistry+5); s.tp+=55; app.toast('Fresh legs for the next stretch.'); }}
+      },
+      {
+        tag:'LOCKER ROOM • LEADERSHIP',
+        text:'Your team just dropped a rough stretch. How do you respond before the next road trip?',
+        a:{ label:'Host team dinner ($25K)', fx:'+8 Team Chemistry', run:(s)=>{ s.cash=Math.max(0,s.cash-25000); s.chemistry=Math.min(100,s.chemistry+8); app.toast('Locker room locked back in! +8 Chemistry'); }},
+        b:{ label:'Lead by example', fx:'+95 Training XP', run:(s)=>{ s.tp+=95; app.toast('Extra shots up after practice. +95 TP'); }}
+      }
+    ];
+
+    function fmt(n) {
+      if (!isFinite(n)) return '0';
+      const abs = Math.abs(n);
+      if (abs >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+      if (abs >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+      if (abs >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+      return Math.floor(n).toString();
+    }
+
+    function estimateSalary(ovr, age = 26) {
+      if (ovr >= 94) return 54000000;
+      if (ovr >= 89) return 44000000;
+      if (ovr >= 84) return 31000000;
+      if (ovr >= 80) return 19500000;
+      if (ovr >= 77) return 11500000;
+      if (ovr >= 74) return 6200000;
+      if (age <= 22) return 2600000;
+      return 3200000;
+    }
+
+    function calcPot(ovr, age) {
+      if (age <= 20) return Math.min(99, ovr + 6 + Math.floor(Math.random() * 8));
+      if (age <= 23) return Math.min(98, ovr + 3 + Math.floor(Math.random() * 6));
+      if (age <= 26) return Math.min(98, ovr + Math.floor(Math.random() * 3));
+      return ovr;
+    }
+
+    function makeBenchPlayer(teamId, pos, tierIdx, usedNames) {
+      let name = '';
+      for (let tries = 0; tries < 20; tries++) {
+        const fn = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+        const ln = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+        name = `${fn} ${ln}`;
+        if (!usedNames.has(name)) { usedNames.add(name); break; }
+      }
+      // tierIdx 0..6 fills spots 7..13 on the roster
+      const age = tierIdx >= 4 ? (19 + Math.floor(Math.random() * 4)) : (22 + Math.floor(Math.random() * 11));
+      const ovr = Math.max(68, Math.min(77, 76 - Math.floor(tierIdx * 1.1) + Math.floor(Math.random() * 3 - 1)));
+      const pot = calcPot(ovr, age);
+      const natPool = ['USA','USA','USA','USA','USA','CAN','FRA','AUS','GER','ESP','SRB','BRA','ITA'];
+      return {
+        id: `${teamId}_b${tierIdx}_${Math.random().toString(36).slice(2,6)}`,
+        name, pos, ovr, pot, age,
+        nat: natPool[Math.floor(Math.random() * natPool.length)],
+        salary: estimateSalary(ovr, age),
+        gp:0, min:0, pts:0, reb:0, ast:0, stl:0, blk:0
+      };
+    }
+
+    // Hydrates every NBA team to a FULL 13-man roster with positional balance
+    function cloneFullLeague() {
+      const usedNames = new Set();
+      NBA_SEED.forEach(t => t.roster.forEach(p => usedNames.add(p.n)));
+
+      return NBA_SEED.map(t => {
+        const roster = t.roster.map((p, idx) => ({
+          id: `${t.id}_${idx}_${Math.random().toString(36).slice(2,6)}`,
+          name: p.n,
+          pos: p.p,
+          ovr: p.o,
+          pot: calcPot(p.o, p.a),
+          age: p.a,
+          nat: p.nat || 'USA',
+          salary: estimateSalary(p.o, p.a),
+          gp:0, min:0, pts:0, reb:0, ast:0, stl:0, blk:0
+        }));
+
+        // Ensure positional depth for slots 7..13 (total 13 players per team)
+        const allPos = ['PG','SG','SF','PF','C'];
+        for (let slot = 0; slot < 7; slot++) {
+          const counts = { PG:0, SG:0, SF:0, PF:0, C:0 };
+          roster.forEach(p => counts[p.pos]++);
+          const sortedPos = [...allPos].sort((a, b) => counts[a] - counts[b]);
+          const pickPos = sortedPos[0];
+          roster.push(makeBenchPlayer(t.id, pickPos, slot, usedNames));
+        }
+
+        roster.sort((a, b) => b.ovr - a.ovr);
+        return { id: t.id, city: t.city, name: t.name, conf: t.conf, w: 0, l: 0, roster };
+      });
+    }
+
+    function calcPlayerOVR(attrs, pos) {
+      const weights = {
+        PG: { shooting:0.24, finishing:0.16, playmaking:0.26, perimDef:0.15, intDef:0.05, athleticism:0.14 },
+        SG: { shooting:0.27, finishing:0.20, playmaking:0.15, perimDef:0.17, intDef:0.06, athleticism:0.15 },
+        SF: { shooting:0.22, finishing:0.20, playmaking:0.14, perimDef:0.18, intDef:0.11, athleticism:0.15 },
+        PF: { shooting:0.18, finishing:0.22, playmaking:0.10, perimDef:0.14, intDef:0.22, athleticism:0.14 },
+        C:  { shooting:0.13, finishing:0.24, playmaking:0.08, perimDef:0.09, intDef:0.32, athleticism:0.14 }
+      }[pos] || { shooting:0.20, finishing:0.20, playmaking:0.16, perimDef:0.16, intDef:0.14, athleticism:0.14 };
+
+      let raw = 0;
+      for (const k in weights) raw += (attrs[k] || 70) * weights[k];
+      return Math.min(99, Math.max(60, Math.round(raw)));
+    }
+
+    function getBadgeTier(badge, attrs) {
+      const v1 = attrs[badge.attr] || 60;
+      const v2 = badge.attr2 ? (attrs[badge.attr2] || 60) : 99;
+      let tier = 0;
+      for (let i = 0; i < 5; i++) {
+        if (v1 >= badge.req[i]) {
+          // Legend (i=4) requires attr2 >= req2 if defined
+          if (i === 4 && badge.attr2 && v2 < (badge.req2 || 80)) continue;
+          // HOF (i=3) requires attr2 >= req2 - 6 if defined
+          if (i === 3 && badge.attr2 && v2 < (badge.req2 - 6)) continue;
+          tier = i + 1;
+        }
+      }
+      return tier; // 0..5
+    }
+
+    function getAllBadgeEffects(attrs) {
+      const tot = { ppg:0, rpg:0, apg:0, spg:0, bpg:0, tpm:0, fgPct:0, tov:0, fans:0, teamBoost:0, unlockedCount:0, legendCount:0 };
+      const mult = [0, 0.35, 0.65, 1.0, 1.45, 2.0]; // Bronze..Legend scaling
+      BADGES.forEach(b => {
+        const t = getBadgeTier(b, attrs);
+        if (t > 0) {
+          tot.unlockedCount++;
+          if (t === 5) tot.legendCount++;
+          const m = mult[t];
+          for (const k in b.fx) tot[k] = (tot[k] || 0) + b.fx[k] * m;
+        }
+      });
+      return tot;
+    }
+
+    // Creator Draft Buffer
+    const creator = {
+      name: 'Diogo Rocha',
+      jersey: '99',
+      pos: 'PF',
+      nat: 'BRA',
+      archetype: '2-Way Creator',
+      teamChoice: 'LAC',
+      pointsLeft: 15,
+      bonus: { shooting:0, finishing:0, playmaking:0, perimDef:0, intDef:0, athleticism:0 },
+
+      getAttrs() {
+        const base = ARCHETYPES[this.archetype];
+        const out = {};
+        for (const k in base) out[k] = Math.min(80, base[k] + this.bonus[k]);
+        return out;
+      },
+
+      setPos(p) { this.pos = p; this.render(); },
+      setArch(a) {
+        this.archetype = a;
+        this.pointsLeft = 15;
+        this.bonus = { shooting:0, finishing:0, playmaking:0, perimDef:0, intDef:0, athleticism:0 };
+        this.render();
+      },
+      adjust(k, delta) {
+        if (delta > 0 && this.pointsLeft <= 0) return;
+        if (delta < 0 && this.bonus[k] <= 0) return;
+        const curr = ARCHETYPES[this.archetype][k] + this.bonus[k];
+        if (delta > 0 && curr >= 80) return;
+        this.bonus[k] += delta;
+        this.pointsLeft -= delta;
+        this.render();
+      },
+      render() {
+        const attrs = this.getAttrs();
+        const ovr = calcPlayerOVR(attrs, this.pos);
+        const startBadges = BADGES.filter(b => getBadgeTier(b, attrs) > 0).length;
+        const teamsOptions = `<option value="DRAFT" ${this.teamChoice==='DRAFT'?'selected':''}>🎲 Enter NBA Draft (Random Team)</option>` +
+          NBA_SEED.map(t => `<option value="${t.id}" ${this.teamChoice===t.id?'selected':''}>${t.city} ${t.name} (${t.conf})</option>`).join('');
+        const natOptions = COUNTRIES.map(c => `<option value="${c.id}" ${this.nat===c.id?'selected':''}>${c.flag} ${c.name} (Call-Up: ${c.callOvr}+ OVR)</option>`).join('');
+
+        document.getElementById('creator-screen').innerHTML = `
+          <div class="creator-logo">LEGACY 99 <span class="pill gold" style="vertical-align:middle">v3</span></div>
+          <div class="creator-sub">Full 13-Man NBA Rosters • 2K Badges • Box Scores • FIBA Offseason</div>
+
+          <div class="card" style="margin-bottom:10px">
+            <div class="card-header">
+              <span class="card-title">Prospect Identity</span>
+              <span class="pill gold">OVR ${ovr} • ${startBadges} Badges</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 74px;gap:8px;margin-bottom:9px">
+              <div>
+                <label class="field-lbl">Player Name</label>
+                <input class="text-input" value="${this.name}" maxlength="22" oninput="creator.name=this.value" />
+              </div>
+              <div>
+                <label class="field-lbl">Jersey #</label>
+                <input class="text-input" value="${this.jersey}" maxlength="2" oninput="creator.jersey=this.value.replace(/[^0-9]/g,'')" />
+              </div>
+            </div>
+            <label class="field-lbl">Position</label>
+            <div class="pos-grid" style="margin-bottom:9px">
+              ${['PG','SG','SF','PF','C'].map(p => `<button class="chip-btn ${this.pos===p?'active':''}" onclick="creator.setPos('${p}')">${p}</button>`).join('')}
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div>
+                <label class="field-lbl">Nationality (FIBA)</label>
+                <select class="select-input" onchange="creator.nat=this.value">${natOptions}</select>
+              </div>
+              <div>
+                <label class="field-lbl">Starting Franchise</label>
+                <select class="select-input" onchange="creator.teamChoice=this.value">${teamsOptions}</select>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:10px">
+            <div class="card-header"><span class="card-title">Archetype</span></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+              ${Object.keys(ARCHETYPES).map(a => `<button class="chip-btn ${this.archetype===a?'active':''}" style="padding:8px 6px;font-size:11px" onclick="creator.setArch('${a}')">${a}</button>`).join('')}
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-header">
+              <span class="card-title">Attribute Allocation (Cap 80)</span>
+              <span class="pill ${this.pointsLeft>0?'blue':'green'}">${this.pointsLeft} pts left</span>
+            </div>
+            ${ATTR_META.map(m => {
+              const val = attrs[m.k];
+              return `
+                <div class="alloc-row">
+                  <div><b>${m.label}</b></div>
+                  <div class="alloc-ctrls">
+                    <button class="step-btn" onclick="creator.adjust('${m.k}',-1)" ${this.bonus[m.k]<=0?'disabled':''}>-</button>
+                    <span style="min-width:24px;text-align:center;font-weight:800;color:var(--gold)">${val}</span>
+                    <button class="step-btn" onclick="creator.adjust('${m.k}',1)" ${this.pointsLeft<=0||val>=80?'disabled':''}>+</button>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+
+          <button class="full-btn" onclick="creator.launch()">Start Rookie Season (2026-27)</button>
+        `;
+      },
+      launch() {
+        const cleanName = (this.name || 'Diogo Rocha').trim();
+        const num = (this.jersey || '99').trim();
+        let tid = this.teamChoice;
+        if (tid === 'DRAFT') {
+          const pool = ['LAC','CHA','BKN','MIL','CHI','WAS','UTA','SAC','NOP','ATL','MEM','DAL'];
+          tid = pool[Math.floor(Math.random() * pool.length)];
+        }
+        app.startNewCareer({
+          name: cleanName,
+          jersey: num,
+          pos: this.pos,
+          nat: this.nat,
+          archetype: this.archetype,
+          teamId: tid,
+          attrs: this.getAttrs()
+        });
+        document.getElementById('creator-screen').classList.remove('open');
+      }
+    };
+
+    const app = {
+      state: null,
+      tab: 'career',
+      careerSub: 'train', // train | badges | gamelog
+      leagueSub: 'standings', // standings | roster | leaders | frontoffice
+      standingsConf: 'West',
+      tradeTargetTeam: 'BOS',
+      boxTab: 'mine',
+
+      init() {
+        if (!this.load()) {
+          document.getElementById('creator-screen').classList.add('open');
+          creator.render();
+        } else {
+          this.processOffline();
+          this.renderAll();
+        }
+      },
+
+      startNewCareer(cfg) {
+        const league = cloneFullLeague();
+        const team = league.find(t => t.id === cfg.teamId) || league[0];
+        this.standingsConf = team.conf;
+        this.state = {
+          version: 3,
+          player: {
+            name: cfg.name,
+            jersey: cfg.jersey,
+            pos: cfg.pos,
+            nat: cfg.nat,
+            archetype: cfg.archetype,
+            age: 19,
+            attrs: { ...cfg.attrs },
+            teamId: team.id,
+            contract: { annual: 3400000, yearsLeft: 2, role: 'Rookie Scale' },
+            seasonStats: { gp:0, min:0, pts:0, reb:0, ast:0, stl:0, blk:0, fgm:0, fga:0, tpm:0, tpa:0, tov:0 },
+            careerStats: { gp:0, pts:0, reb:0, ast:0, rings:0, mvps:0, fmvps:0, allStars:0, allNba:0, roty:0, fibaGold:0, fibaMedals:0, fibaMvp:0 }
+          },
+          seasonYear: 2027,
+          seasonNum: 1,
+          phase: 'regular', // regular | playoffs | offseason
+          gameDay: 0,
+          cash: 50000,
+          fans: 4500,
+          tp: 140,
+          chemistry: 72,
+          league,
+          playoffs: null,
+          gameLogs: [], // last 15 full box scores!
+          pendingDilemma: null,
+          gamesSinceDilemma: 0,
+          sponsors: [],
+          brand: {
+            unlocked: false,
+            name: 'ATELIER ' + cfg.jersey,
+            design: 1, supply: 1, editorial: 1, flagships: 0,
+            activeDrop: null, totalSoldOut: 0, totalRevenue: 0
+          },
+          staff: { coach: 1, analytics: 1, medical: 1 },
+          tradesThisSeason: 0,
+          offseason: null,
+          history: [],
+          news: [`${cfg.name} drafted by the ${team.city} ${team.name} (#${cfg.jersey}).`],
+          lastActive: Date.now()
+        };
+        this.save();
+        this.setTab('career');
+        const c = COUNTRIES.find(x => x.id === cfg.nat);
+        this.toast(`Drafted by ${team.city} ${team.name}! Representing ${c ? c.flag + ' ' + c.name : cfg.nat}.`);
+      },
+
+      load() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return false;
+          const parsed = JSON.parse(raw);
+          if (!parsed || !parsed.player || !parsed.league) return false;
+          this.state = parsed;
+          const mt = this.getMyTeam();
+          if (mt) this.standingsConf = mt.conf;
+          return true;
+        } catch (e) { return false; }
+      },
+
+      save() {
+        if (!this.state) return;
+        this.state.lastActive = Date.now();
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.state)); } catch (e) {}
+      },
+
+      addNews(txt) {
+        this.state.news.unshift(`S${this.state.seasonNum}: ${txt}`);
+        if (this.state.news.length > 20) this.state.news.pop();
+      },
+
+      processOffline() {
+        const s = this.state;
+        if (!s || !s.brand.unlocked) return;
+        const diffSec = Math.floor((Date.now() - (s.lastActive || Date.now())) / 1000);
+        if (diffSec < 120) return;
+        const hrs = Math.min(12, diffSec / 3600);
+        const hourlyRev = (s.brand.flagships * 18000 + s.brand.design * 4500) * (1 + Math.log10(Math.max(10, s.fans)) * 0.15);
+        const earned = Math.floor(hourlyRev * hrs);
+        if (earned < 1000) return;
+        s.cash += earned;
+        s.brand.totalRevenue += earned;
+        this.save();
+        this.openModal(
+          `${s.brand.name} • Global Sales`,
+          `While you were away (${hrs.toFixed(1)} hrs), your label kept moving inventory.<br><br>
+          <div style="background:var(--surface-2);padding:12px;border-radius:10px;color:var(--text)">
+            💵 Net Profit Collected: <b style="color:var(--green)">+$${fmt(earned)}</b>
+          </div>`,
+          `<button class="full-btn" onclick="app.closeModal();app.renderAll()">Collect</button>`
+        );
+      },
+
+      // Core Helpers
+      getOVR() { return calcPlayerOVR(this.state.player.attrs, this.state.player.pos); },
+      getMyTeam() { return this.state.league.find(t => t.id === this.state.player.teamId); },
+      getCountry(id) { return COUNTRIES.find(c => c.id === id) || COUNTRIES[0]; },
+
+      getTeamPayroll(team) {
+        let sum = team.roster.reduce((a, p) => a + (p.salary || 0), 0);
+        if (team.id === this.state.player.teamId) sum += this.state.player.contract.annual;
+        return sum;
+      },
+
+      getPlayerRoleAndMinutes() {
+        const ovr = this.getOVR();
+        const team = this.getMyTeam();
+        const bestAtPos = team.roster.filter(p => p.pos === this.state.player.pos).reduce((m, p) => Math.max(m, p.ovr), 74);
+        const teamBest = team.roster.reduce((m, p) => Math.max(m, p.ovr), 76);
+        if (ovr >= Math.max(85, teamBest)) return { role: 'FRANCHISE STAR', mpg: 37 };
+        if (ovr >= bestAtPos - 1 || ovr >= 80) return { role: 'STARTER', mpg: 33 };
+        if (ovr >= 75) return { role: 'SIXTH MAN', mpg: 26 };
+        return { role: 'BENCH', mpg: 18 };
+      },
+
+      getTeamOVR(team) {
+        const ovrs = team.roster.map(p => p.ovr);
+        if (team.id === this.state.player.teamId) ovrs.push(this.getOVR());
+        ovrs.sort((a, b) => b - a);
+        const top = ovrs.slice(0, 9);
+        const weights = [0.24, 0.19, 0.14, 0.12, 0.10, 0.08, 0.06, 0.04, 0.03];
+        let score = 0;
+        top.forEach((v, i) => score += v * (weights[i] || 0.02));
+        if (team.id === this.state.player.teamId) {
+          const bFx = getAllBadgeEffects(this.state.player.attrs);
+          score += (this.state.chemistry - 72) * 0.06;
+          score += (this.state.staff.coach - 1) * 0.9;
+          score += Math.min(2.5, bFx.teamBoost);
+        }
+        return Math.min(97, Math.round(score * 10) / 10);
+      },
+
+      hasInfluence() {
+        const s = this.state;
+        return this.getOVR() >= 85 || s.player.careerStats.allStars >= 1 || s.seasonNum >= 4;
+      },
+
+      hasFullControl() {
+        const s = this.state;
+        return (this.getOVR() >= 90 && s.cash >= 25000000) || s.player.careerStats.rings >= 1;
+      },
+
+      getNetPayPerGame() {
+        const salaryGame = Math.floor((this.state.player.contract.annual * 0.42) / 82);
+        const sponsorGame = SPONSORS.filter(sp => this.state.sponsors.includes(sp.id)).reduce((a, sp) => a + sp.perGame, 0);
+        const flagshipGame = this.state.brand.unlocked ? this.getFlagshipPerGame() : 0;
+        return salaryGame + sponsorGame + flagshipGame;
+      },
+
+      getBrandPriceMult() {
+        const b = this.state.brand;
+        return (1 + (b.design - 1) * 0.30) * (1 + Math.log10(Math.max(1000, this.state.fans)) * 0.12);
+      },
+
+      getFlagshipPerGame() {
+        const b = this.state.brand;
+        if (!b.unlocked || b.flagships <= 0) return 0;
+        return Math.floor(24000 * Math.pow(1.9, b.flagships - 1) * (1 + (b.design - 1) * 0.18));
+      },
+
+      getBrandValuation() {
+        const b = this.state.brand;
+        if (!b.unlocked) return 0;
+        return Math.floor(250000 + b.totalRevenue * 1.8 + b.flagships * 4500000 + (b.design + b.supply + b.editorial) * 650000 + this.state.fans * 1.4);
+      },
+
+      getAttrCost(key) {
+        const v = this.state.player.attrs[key];
+        if (v >= 99) return { tp: Infinity, cash: Infinity };
+        const d = Math.max(0, v - 62);
+        return {
+          tp: Math.round(45 + Math.pow(d, 1.66) * 4.0),
+          cash: Math.round(14000 * Math.pow(1.148, Math.max(0, v - 65)))
+        };
+      },
+
+      getBrandUpgradeCost(key) {
+        const lvl = this.state.brand[key];
+        const bases = { design: 180000, supply: 160000, editorial: 210000, flagships: 1200000 };
+        const exp = key === 'flagships' ? 2.25 : 1.95;
+        return Math.floor(bases[key] * Math.pow(exp, key === 'flagships' ? lvl : lvl - 1));
+      },
+
+      getStaffCost(key) {
+        return Math.floor(2500000 * Math.pow(2.1, this.state.staff[key] - 1));
+      },
+
+      // ================================================================
+      // FULL BOX SCORE ENGINE (NBA + PLAYOFFS + FIBA)
+      // ================================================================
+      buildRotation(roster, includeUser, userMpg) {
+        const list = roster.map(p => ({ ...p, isUser: false }));
+        if (includeUser) {
+          const u = this.state.player;
+          list.push({ id:'USER', name:u.name, pos:u.pos, ovr:this.getOVR(), isUser:true, forcedMpg:userMpg });
+        }
+        list.sort((a, b) => (b.ovr - a.ovr));
+        // Assign exact 240 total minutes across top 10 rotation players (40x5=200 for FIBA, 48x5=240 for NBA)
+        return list.slice(0, 10);
+      },
+
+      simulateDetailedBoxScore(teamA, teamB, userSide, meta) {
+        // meta: { label, isPlayoff, isFiba }
+        const totalMin = meta.isFiba ? 200 : 240;
+        const baseTemplate = meta.isFiba
+          ? [32, 30, 28, 26, 24, 18, 15, 12, 9, 6]
+          : [36, 35, 33, 31, 29, 24, 19, 14, 11, 8];
+
+        const simSide = (roster, isUserSide, teamStrength, oppStrength) => {
+          const { mpg } = this.getPlayerRoleAndMinutes();
+          const uMpg = meta.isFiba ? Math.min(34, Math.round(mpg * 0.85)) : mpg;
+          const rot = this.buildRotation(roster, isUserSide, uMpg);
+          // Assign minutes summing to totalMin
+          let mins = rot.map((p, i) => p.isUser ? uMpg : (baseTemplate[i] || 6));
+          let sumM = mins.reduce((a, b) => a + b, 0);
+          let diffM = totalMin - sumM;
+          for (let i = 0; diffM !== 0 && i < 40; i++) {
+            const idx = (i % (rot.length - 1)) + 1;
+            if (rot[idx] && !rot[idx].isUser && mins[idx] + Math.sign(diffM) >= 4) {
+              mins[idx] += Math.sign(diffM);
+              diffM -= Math.sign(diffM);
+            }
+          }
+
+          const bFx = getAllBadgeEffects(this.state.player.attrs);
+          const paceMult = (meta.isFiba ? 0.78 : 1.0) * (1 + (teamStrength - oppStrength) * 0.008);
+          const lines = rot.map((p, idx) => {
+            const min = mins[idx] || 6;
+            const mFac = min / (meta.isFiba ? 30 : 36);
+            let pts, reb, ast, stl, blk, fga, fgm, tpa, tpm, tov;
+
+            if (p.isUser) {
+              const a = this.state.player.attrs;
+              const isBig = p.pos === 'C' || p.pos === 'PF';
+              const isGuard = p.pos === 'PG' || p.pos === 'SG';
+              const fgProb = Math.min(0.62, Math.max(0.38, 0.41 + (a.shooting * 0.45 + a.finishing * 0.55 - 65) * 0.0042 + bFx.fgPct));
+              const tpProb = Math.min(0.49, Math.max(0.24, 0.28 + (a.shooting - 65) * 0.005 + bFx.fgPct * 0.5));
+
+              const rawPts = Math.max(2, (((a.shooting * 0.24 + a.finishing * 0.22 + a.athleticism * 0.08) - 18.2) * mFac + bFx.ppg) * paceMult + (Math.random() * 10 - 4.5));
+              fga = Math.max(2, Math.round(rawPts / (fgProb * 2.35)));
+              tpa = Math.max(0, Math.min(fga, Math.round(fga * (a.shooting >= 82 ? 0.44 : (a.shooting >= 74 ? 0.30 : 0.14)) + bFx.tpm)));
+              tpm = Math.min(tpa, Math.round(tpa * tpProb + (Math.random() * 1.4 - 0.6)));
+              const twoA = Math.max(0, fga - tpa);
+              const twoM = Math.min(twoA, Math.round(twoA * (fgProb + 0.06) + (Math.random() * 1.6 - 0.7)));
+              fgm = tpm + twoM;
+              const ftm = Math.max(0, Math.round((a.finishing - 64) * 0.16 * mFac + (Math.random() * 3 - 1)));
+              pts = tpm * 3 + twoM * 2 + ftm;
+
+              reb = Math.max(0, Math.round((((a.intDef * (isBig ? 0.16 : 0.07) + a.athleticism * 0.06) - (isBig ? 5.2 : 4.0)) * mFac + bFx.rpg) + (Math.random() * 3.8 - 1.6)));
+              ast = Math.max(0, Math.round((((a.playmaking * (isGuard ? 0.17 : 0.09)) - (isGuard ? 5.0 : 3.7)) * mFac + bFx.apg) + (Math.random() * 3.6 - 1.6)));
+              stl = Math.max(0, Math.round(((a.perimDef - 64) * 0.055 * mFac + bFx.spg) + (Math.random() * 1.6 - 0.6)));
+              blk = Math.max(0, Math.round(((a.intDef - 65) * (isBig ? 0.075 : 0.022) * mFac + bFx.bpg) + (Math.random() * 1.4 - 0.6)));
+              tov = Math.max(0, Math.round((1.4 + (fga * 0.08) + (ast * 0.18) - (a.playmaking - 68) * 0.03 + bFx.tov) + (Math.random() * 1.4 - 0.7)));
+            } else {
+              const isBig = p.pos === 'C' || p.pos === 'PF';
+              const isGuard = p.pos === 'PG' || p.pos === 'SG';
+              const ovrDelta = Math.max(2, p.ovr - 64);
+              const rawPts = Math.max(1, (ovrDelta * 0.88 * mFac * paceMult) + (Math.random() * 8 - 3.8));
+              const fgProb = Math.min(0.57, 0.42 + (p.ovr - 70) * 0.004);
+              fga = Math.max(1, Math.round(rawPts / (fgProb * 2.3)));
+              tpa = Math.max(0, Math.min(fga, Math.round(fga * (isBig ? 0.18 : 0.36))));
+              tpm = Math.min(tpa, Math.round(tpa * 0.36 + (Math.random() * 1.2 - 0.55)));
+              const twoA = Math.max(0, fga - tpa);
+              const twoM = Math.min(twoA, Math.round(twoA * (fgProb + 0.05) + (Math.random() * 1.5 - 0.7)));
+              fgm = tpm + twoM;
+              const ftm = Math.max(0, Math.round(ovrDelta * 0.13 * mFac + (Math.random() * 2.2 - 0.8)));
+              pts = tpm * 3 + twoM * 2 + ftm;
+
+              reb = Math.max(0, Math.round((ovrDelta * (isBig ? 0.34 : 0.17) * mFac) + (Math.random() * 3.5 - 1.4)));
+              ast = Math.max(0, Math.round((ovrDelta * (isGuard ? 0.27 : 0.12) * mFac) + (Math.random() * 3.2 - 1.4)));
+              stl = Math.max(0, Math.round((0.5 + (p.ovr - 72) * 0.03) * mFac + (Math.random() * 1.2 - 0.5)));
+              blk = Math.max(0, Math.round(((isBig ? 1.1 : 0.25) + (p.ovr - 75) * 0.03) * mFac + (Math.random() * 1.1 - 0.5)));
+              tov = Math.max(0, Math.round((0.8 + ast * 0.2 + fga * 0.06) + (Math.random() * 1.2 - 0.6)));
+            }
+
+            return { id:p.id, name:p.name, pos:p.pos, ovr:p.ovr, isUser:p.isUser, min, pts, reb, ast, stl, blk, fgm, fga, tpm, tpa, tov };
+          });
+
+          const totalPts = lines.reduce((a, x) => a + x.pts, 0);
+          return { lines, totalPts };
+        };
+
+        const rA = teamA.ovrOverride || this.getTeamOVR(teamA);
+        const rB = teamB.ovrOverride || this.getTeamOVR(teamB);
+        const sideA = simSide(teamA.roster, userSide === 'A', rA, rB);
+        const sideB = simSide(teamB.roster, userSide === 'B', rB, rA);
+
+        // Break ties cleanly by adding a clutch bucket to the stronger/lucky team's leader
+        if (sideA.totalPts === sideB.totalPts) {
+          const boostA = Math.random() < (0.5 + (rA - rB) * 0.02);
+          const pick = boostA ? sideA : sideB;
+          pick.lines[0].pts += 2; pick.lines[0].fgm++; pick.lines[0].fga++;
+          pick.totalPts += 2;
+        }
+
+        const splitQuarters = (tot) => {
+          const q1 = Math.round(tot * (0.22 + Math.random() * 0.06));
+          const q2 = Math.round(tot * (0.22 + Math.random() * 0.06));
+          const q3 = Math.round(tot * (0.22 + Math.random() * 0.06));
+          const q4 = Math.max(10, tot - q1 - q2 - q3);
+          const fix = tot - (q1 + q2 + q3 + q4);
+          return [q1 + fix, q2, q3, q4];
+        };
+
+        return {
+          id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2,5),
+          label: meta.label,
+          isPlayoff: !!meta.isPlayoff,
+          isFiba: !!meta.isFiba,
+          userSide,
+          a: { id: teamA.id, name: teamA.fullName || `${teamA.city} ${teamA.name}`, score: sideA.totalPts, q: splitQuarters(sideA.totalPts), lines: sideA.lines },
+          b: { id: teamB.id, name: teamB.fullName || `${teamB.city} ${teamB.name}`, score: sideB.totalPts, q: splitQuarters(sideB.totalPts), lines: sideB.lines }
+        };
+      },
+
+      // ================================================================
+      // NBA REGULAR SEASON SIMULATION
+      // ================================================================
+      simGames(count) {
+        const s = this.state;
+        if (s.phase !== 'regular') return;
+        if (s.pendingDilemma) {
+          this.toast('Resolve your active career decision first!');
+          return;
+        }
+        const toSim = Math.min(count, 82 - s.gameDay);
+        for (let i = 0; i < toSim; i++) {
+          this.simOneLeagueDay();
+          if (s.pendingDilemma && count > 1 && s.gameDay < 82) {
+            this.toast(`Sim paused at Game ${s.gameDay}: Career Decision!`);
+            break;
+          }
+        }
+        if (s.gameDay >= 82) this.enterPostseason();
+        this.save();
+        this.renderAll();
+      },
+
+      simOneLeagueDay() {
+        const s = this.state;
+        s.gameDay++;
+        const shuffled = [...s.league].sort(() => Math.random() - 0.5);
+
+        for (let i = 0; i < shuffled.length; i += 2) {
+          const tA = shuffled[i];
+          const tB = shuffled[i + 1];
+          const isUserGame = tA.id === s.player.teamId || tB.id === s.player.teamId;
+
+          if (isUserGame) {
+            const uSide = tA.id === s.player.teamId ? 'A' : 'B';
+            const box = this.simulateDetailedBoxScore(tA, tB, uSide, { label: `Game ${s.gameDay}` });
+            const aWins = box.a.score > box.b.score;
+            if (aWins) { tA.w++; tB.l++; } else { tB.w++; tA.l++; }
+            this.applyBoxToSeasonStats(tA, box.a.lines, false);
+            this.applyBoxToSeasonStats(tB, box.b.lines, false);
+            this.recordUserFromBox(box, false);
+          } else {
+            // Fast AI-vs-AI game
+            const rA = this.getTeamOVR(tA);
+            const rB = this.getTeamOVR(tB);
+            const probA = Math.min(0.87, Math.max(0.13, 0.5 + (rA - rB) * 0.032 + 0.02));
+            if (Math.random() < probA) { tA.w++; tB.l++; } else { tB.w++; tA.l++; }
+            this.fastSimAIStats(tA);
+            this.fastSimAIStats(tB);
+          }
+        }
+
+        this.advanceBrandPerGame();
+
+        s.gamesSinceDilemma++;
+        if (!s.pendingDilemma && s.gamesSinceDilemma >= 18 && s.gameDay < 80) {
+          s.gamesSinceDilemma = 0;
+          s.pendingDilemma = { idx: Math.floor(Math.random() * DILEMMAS.length) };
+        }
+      },
+
+      fastSimAIStats(team) {
+        // Update top 4 players for league leaders / MVP race
+        for (let idx = 0; idx < Math.min(4, team.roster.length); idx++) {
+          const p = team.roster[idx];
+          const usage = [1.0, 0.80, 0.64, 0.52][idx];
+          const pts = Math.max(5, Math.round(((p.ovr - 62) * 0.90 * usage) + (Math.random() * 10 - 5)));
+          const reb = (p.pos === 'C' || p.pos === 'PF')
+            ? Math.max(3, Math.round((p.ovr - 66) * 0.34 + Math.random() * 4))
+            : Math.max(1, Math.round((p.ovr - 68) * 0.17 + Math.random() * 3.5));
+          const ast = p.pos === 'PG'
+            ? Math.max(2, Math.round((p.ovr - 66) * 0.29 + Math.random() * 4))
+            : Math.max(1, Math.round((p.ovr - 70) * 0.15 + Math.random() * 2.5));
+          p.gp++; p.pts += pts; p.reb += reb; p.ast += ast;
+        }
+      },
+
+      applyBoxToSeasonStats(team, lines, isPlayoff) {
+        if (isPlayoff) return;
+        lines.forEach(l => {
+          if (l.isUser) return;
+          const p = team.roster.find(x => x.id === l.id);
+          if (p) {
+            p.gp++; p.min += l.min; p.pts += l.pts; p.reb += l.reb; p.ast += l.ast; p.stl += l.stl; p.blk += l.blk;
+          }
+        });
+      },
+
+      recordUserFromBox(box, isPlayoff) {
+        const s = this.state;
+        const p = s.player;
+        const mySide = box.userSide === 'A' ? box.a : box.b;
+        const oppSide = box.userSide === 'A' ? box.b : box.a;
+        const uLine = mySide.lines.find(l => l.isUser);
+        const won = mySide.score > oppSide.score;
+
+        if (!isPlayoff && !box.isFiba) {
+          p.seasonStats.gp++;
+          p.seasonStats.min += uLine.min;
+          p.seasonStats.pts += uLine.pts;
+          p.seasonStats.reb += uLine.reb;
+          p.seasonStats.ast += uLine.ast;
+          p.seasonStats.stl += uLine.stl;
+          p.seasonStats.blk += uLine.blk;
+          p.seasonStats.fgm += uLine.fgm;
+          p.seasonStats.fga += uLine.fga;
+          p.seasonStats.tpm += uLine.tpm;
+          p.seasonStats.tpa += uLine.tpa;
+          p.seasonStats.tov += uLine.tov;
+        }
+        if (!box.isFiba) {
+          p.careerStats.gp++;
+          p.careerStats.pts += uLine.pts;
+          p.careerStats.reb += uLine.reb;
+          p.careerStats.ast += uLine.ast;
+        }
+
+        // Log full box score (keep latest 15)
+        s.gameLogs.unshift(box);
+        if (s.gameLogs.length > 15) s.gameLogs.pop();
+
+        // Earnings, Fans & Training XP
+        const bFx = getAllBadgeEffects(p.attrs);
+        const mult = box.isFiba ? 1.4 : (isPlayoff ? 1.5 : 1.0);
+        if (!box.isFiba) {
+          s.cash += Math.floor(this.getNetPayPerGame() * mult);
+        }
+        const sponsorFans = SPONSORS.filter(sp => s.sponsors.includes(sp.id)).reduce((acc, sp) => acc + sp.fansGame, 0);
+        const perfFans = Math.floor((uLine.pts * 15 + (won ? 180 : 50) + bFx.fans + (this.getOVR() >= 85 ? 450 : 0)) * (s.brand.unlocked ? (1 + (s.brand.editorial - 1) * 0.25) : 1));
+        s.fans += Math.floor((perfFans + (box.isFiba ? 1200 : sponsorFans)) * mult);
+
+        const staffTpMult = 1 + (s.staff.analytics - 1) * 0.15 + (s.staff.medical - 1) * 0.1;
+        const earnedTp = Math.round((9 + uLine.pts * 0.28 + (uLine.reb + uLine.ast) * 0.35 + (uLine.stl + uLine.blk) * 0.6 + (won ? 4 : 0)) * staffTpMult * mult);
+        s.tp += earnedTp;
+
+        if (!box.isFiba) {
+          s.chemistry = Math.min(100, Math.max(40, s.chemistry + (won ? 0.35 : -0.35)));
+          if (uLine.pts >= 45) this.addNews(`${p.name} dropped ${uLine.pts} PTS vs ${oppSide.id}!`);
+        }
+      },
+
+      advanceBrandPerGame() {
+        const b = this.state.brand;
+        if (!b.unlocked || !b.activeDrop) return;
+        const d = b.activeDrop;
+        const hypeRate = 1 + Math.log10(Math.max(1000, this.state.fans)) * 0.22;
+        const soldNow = Math.min(d.units - d.sold, Math.ceil((38 + (b.supply - 1) * 32) * hypeRate));
+        if (soldNow > 0) {
+          d.sold += soldNow;
+          const rev = Math.floor(soldNow * d.price * this.getBrandPriceMult());
+          this.state.cash += rev;
+          b.totalRevenue += rev;
+        }
+        if (d.sold >= d.units) {
+          const bonus = Math.floor(d.units * d.price * this.getBrandPriceMult() * 0.2);
+          const hype = Math.floor(d.hypeGain * (1 + (b.editorial - 1) * 0.3));
+          this.state.cash += bonus;
+          this.state.fans += hype;
+          b.totalRevenue += bonus;
+          b.totalSoldOut++;
+          b.activeDrop = null;
+          this.toast(`🔥 ${d.name} SOLD OUT! +$${fmt(bonus)} & +${fmt(hype)} fans`);
+        }
+      },
+
+      // ================================================================
+      // STANDINGS & PLAYOFFS
+      // ================================================================
+      getConfStandings(conf) {
+        return this.state.league
+          .filter(t => t.conf === conf)
+          .sort((a, b) => (b.w - a.w) || (this.getTeamOVR(b) - this.getTeamOVR(a)));
+      },
+
+      getAllMVPCandidates() {
+        const list = [];
+        this.state.league.forEach(t => {
+          const winPct = t.w / Math.max(1, t.w + t.l);
+          t.roster.forEach(p => {
+            if (p.gp > 0) {
+              const ppg = p.pts / p.gp, rpg = p.reb / p.gp, apg = p.ast / p.gp;
+              list.push({ name:p.name, team:t.id, pos:p.pos, ovr:p.ovr, ppg, rpg, apg, score: ppg + rpg * 0.55 + apg * 0.75 + winPct * 16, isUser:false });
+            }
+          });
+        });
+        const u = this.state.player, mt = this.getMyTeam();
+        if (u.seasonStats.gp > 0) {
+          const ppg = u.seasonStats.pts / u.seasonStats.gp;
+          const rpg = u.seasonStats.reb / u.seasonStats.gp;
+          const apg = u.seasonStats.ast / u.seasonStats.gp;
+          const winPct = mt.w / Math.max(1, mt.w + mt.l);
+          list.push({ name:u.name, team:mt.id, pos:u.pos, ovr:this.getOVR(), ppg, rpg, apg, score: ppg + rpg * 0.55 + apg * 0.75 + winPct * 16, isUser:true });
+        }
+        return list.sort((a, b) => b.score - a.score);
+      },
+
+      enterPostseason() {
+        const s = this.state;
+        const east = this.getConfStandings('East');
+        const west = this.getConfStandings('West');
+        const mvpBoard = this.getAllMVPCandidates();
+        const mvp = mvpBoard[0];
+        const userRank = mvpBoard.findIndex(x => x.isUser) + 1;
+        const ppg = s.player.seasonStats.pts / Math.max(1, s.player.seasonStats.gp);
+
+        const awardsWon = [];
+        if (mvp && mvp.isUser) { s.player.careerStats.mvps++; s.cash += 500000; s.fans += 120000; awardsWon.push('🏆 NBA MVP'); }
+        if (userRank > 0 && userRank <= 15) { s.player.careerStats.allNba++; awardsWon.push('🥇 All-NBA'); }
+        if (this.getOVR() >= 84 || ppg >= 21) { s.player.careerStats.allStars++; awardsWon.push('🌟 All-Star'); }
+        if (s.seasonNum === 1 && ppg >= 13.5) { s.player.careerStats.roty++; awardsWon.push('🔥 ROTY'); }
+
+        const mkSeries = (conf, seeds) => [
+          { conf, a:seeds[0].id, b:seeds[7].id, sa:1, sb:8, wa:0, wb:0 },
+          { conf, a:seeds[3].id, b:seeds[4].id, sa:4, sb:5, wa:0, wb:0 },
+          { conf, a:seeds[2].id, b:seeds[5].id, sa:3, sb:6, wa:0, wb:0 },
+          { conf, a:seeds[1].id, b:seeds[6].id, sa:2, sb:7, wa:0, wb:0 }
+        ];
+
+        const myTeam = this.getMyTeam();
+        const mySeed = (myTeam.conf === 'East' ? east : west).findIndex(t => t.id === myTeam.id) + 1;
+
+        s.phase = 'playoffs';
+        s.playoffs = {
+          round: 0,
+          series: [...mkSeries('East', east), ...mkSeries('West', west)],
+          mvpName: mvp ? `${mvp.name} (${mvp.team})` : 'N/A',
+          awardsWon,
+          madePlayoffs: mySeed <= 8,
+          mySeed
+        };
+
+        if (mySeed <= 8) this.toast(`🏀 Playoffs Locked! #${mySeed} Seed in the ${myTeam.conf}!`);
+        else this.toast(`Missed Playoffs (#${mySeed} Seed). Sim Playoffs to reach Offseason & FIBA.`);
+      },
+
+      simPlayoffStep(mode) {
+        const s = this.state;
+        if (s.phase !== 'playoffs' || !s.playoffs) return;
+        const rNames = ['R1', 'Conf Semis', 'Conf Finals', 'NBA Finals'];
+
+        const playOneRoundGame = () => {
+          s.playoffs.series.forEach(ser => {
+            if (ser.wa >= 4 || ser.wb >= 4) return;
+            const tA = s.league.find(t => t.id === ser.a);
+            const tB = s.league.find(t => t.id === ser.b);
+            const isUser = tA.id === s.player.teamId || tB.id === s.player.teamId;
+
+            if (isUser) {
+              const gNum = ser.wa + ser.wb + 1;
+              const uSide = tA.id === s.player.teamId ? 'A' : 'B';
+              const box = this.simulateDetailedBoxScore(tA, tB, uSide, { label: `${rNames[s.playoffs.round]} G${gNum}`, isPlayoff: true });
+              if (box.a.score > box.b.score) ser.wa++; else ser.wb++;
+              this.recordUserFromBox(box, true);
+              this.advanceBrandPerGame();
+            } else {
+              const probA = Math.min(0.84, Math.max(0.16, 0.5 + (this.getTeamOVR(tA) - this.getTeamOVR(tB)) * 0.036));
+              if (Math.random() < probA) ser.wa++; else ser.wb++;
+            }
+          });
+        };
+
+        const checkAdvanceRound = () => {
+          if (!s.playoffs.series.every(ser => ser.wa >= 4 || ser.wb >= 4)) return false;
+          const winners = s.playoffs.series.map(ser => ({ conf:ser.conf, id:ser.wa>=4?ser.a:ser.b, seed:ser.wa>=4?ser.sa:ser.sb }));
+
+          if (s.playoffs.round >= 3) {
+            const champId = winners[0].id;
+            const champTeam = s.league.find(t => t.id === champId);
+            let userResult = s.playoffs.madePlayoffs ? 'Playoffs' : 'Missed Playoffs';
+            if (champId === s.player.teamId) {
+              s.player.careerStats.rings++;
+              s.player.careerStats.fmvps++;
+              s.cash += 1200000; s.fans += 350000;
+              userResult = 'NBA Champion 💍';
+              this.addNews(`${champTeam.city} ${champTeam.name} won the ${s.seasonYear} NBA Championship!`);
+              this.toast(`💍 NBA CHAMPIONS! ${champTeam.city} ${champTeam.name} win the Finals!`);
+            } else {
+              this.addNews(`${champTeam.city} ${champTeam.name} won the ${s.seasonYear} NBA Finals.`);
+              this.toast(`🏆 ${champTeam.city} ${champTeam.name} win the ${s.seasonYear} Finals.`);
+            }
+            this.enterOffseason(userResult, `${champTeam.city} ${champTeam.name}`);
+            return true;
+          }
+
+          s.playoffs.round++;
+          const next = [];
+          if (s.playoffs.round === 3) {
+            next.push({ conf:'Finals', a:winners[0].id, b:winners[1].id, sa:winners[0].seed, sb:winners[1].seed, wa:0, wb:0 });
+          } else {
+            for (let i = 0; i < winners.length; i += 2) {
+              next.push({ conf:winners[i].conf, a:winners[i].id, b:winners[i+1].id, sa:winners[i].seed, sb:winners[i+1].seed, wa:0, wb:0 });
+            }
+          }
+          s.playoffs.series = next;
+          return true;
+        };
+
+        if (mode === 'game') { playOneRoundGame(); checkAdvanceRound(); }
+        else if (mode === 'round') { for (let g = 0; g < 10; g++) { playOneRoundGame(); if (checkAdvanceRound()) break; } }
+        else { for (let g = 0; g < 40 && s.phase === 'playoffs'; g++) { playOneRoundGame(); checkAdvanceRound(); } }
+
+        this.save();
+        this.renderAll();
+      },
+
+      // ================================================================
+      // OFFSEASON + FIBA INTERNATIONAL TOURNAMENT (BBGM FLOW)
+      // ================================================================
+      getFibaEventName(year) {
+        const mod = year % 4;
+        if (mod === 0) return `${year} Olympic Games`;
+        if (mod === 3) return `${year} FIBA World Cup`;
+        if (mod === 1) return `${year} FIBA Continental Cup`;
+        return `${year} FIBA Champions Cup`;
+      },
+
+      buildNationalTeam(countryId) {
+        const c = this.getCountry(countryId);
+        // Pull matching NBA players from current league!
+        const nbaPool = [];
+        this.state.league.forEach(t => {
+          t.roster.forEach(p => {
+            if (p.nat === countryId) nbaPool.push({ ...p });
+          });
+        });
+        // Add country's international stars
+        c.stars.forEach((st, idx) => {
+          nbaPool.push({ id:`fiba_${c.id}_${idx}`, name:st.n, pos:st.p, ovr:st.o, age:st.a, nat:c.id });
+        });
+        nbaPool.sort((a, b) => b.ovr - a.ovr);
+        const roster = nbaPool.slice(0, 10);
+        // Fill remaining slots up to 10 with international depth players
+        const used = new Set(roster.map(x => x.name));
+        while (roster.length < 10) {
+          const pos = ['PG','SG','SF','PF','C'][roster.length % 5];
+          const p = makeBenchPlayer(c.id, pos, 3, used);
+          p.ovr = Math.max(70, Math.min(82, c.baseOvr - 6 + Math.floor(Math.random() * 5)));
+          roster.push(p);
+        }
+        roster.sort((a, b) => b.ovr - a.ovr);
+        const topOvrs = roster.slice(0, 6).map(x => x.ovr);
+        const avgOvr = Math.round(topOvrs.reduce((a, b) => a + b, 0) / topOvrs.length);
+        return {
+          id: c.id,
+          flag: c.flag,
+          name: c.name,
+          fullName: `${c.flag} ${c.name}`,
+          ovrOverride: avgOvr,
+          roster
+        };
+      },
+
+      enterOffseason(userResult, champName) {
+        const s = this.state;
+        const mt = this.getMyTeam();
+        const u = s.player;
+        const g = Math.max(1, u.seasonStats.gp);
+
+        s.history.unshift({
+          year: `${s.seasonYear - 1}-${String(s.seasonYear).slice(2)}`,
+          team: mt.id,
+          record: `${mt.w}-${mt.l}`,
+          ovr: this.getOVR(),
+          ppg: (u.seasonStats.pts / g).toFixed(1),
+          rpg: (u.seasonStats.reb / g).toFixed(1),
+          apg: (u.seasonStats.ast / g).toFixed(1),
+          result: userResult
+        });
+
+        u.contract.yearsLeft--;
+        const needsContract = u.contract.yearsLeft <= 0;
+        const offers = needsContract ? this.generateContractOffers() : [];
+        const myCountry = this.getCountry(u.nat);
+        const invitedFiba = this.getOVR() >= myCountry.callOvr;
+
+        s.phase = 'offseason';
+        s.offseason = {
+          step: 'fiba_invite', // fiba_invite -> fiba_play -> draft_fa
+          champName,
+          mvpName: s.playoffs.mvpName,
+          awardsWon: s.playoffs.awardsWon,
+          fibaEvent: this.getFibaEventName(s.seasonYear),
+          invitedFiba,
+          fiba: null,
+          fibaSummary: null,
+          needsContract,
+          offers,
+          signed: !needsContract,
+          draftClass: null
+        };
+      },
+
+      acceptFiba() {
+        const s = this.state;
+        const myNat = s.player.nat;
+        const others = COUNTRIES.filter(c => c.id !== myNat).sort(() => Math.random() - 0.5).slice(0, 7);
+        const field = [myNat, ...others.map(x => x.id)].map(id => this.buildNationalTeam(id));
+        const myTeam = field[0];
+        // Include user's OVR boost on national team rating
+        myTeam.ovrOverride = Math.min(96, Math.round(myTeam.ovrOverride * 0.72 + this.getOVR() * 0.28));
+
+        // 8-team knockout/group hybrid: 2 Group Games + Semis + Medal Match (4 games max, fast & thrilling!)
+        s.offseason.step = 'fiba_play';
+        s.offseason.fiba = {
+          event: s.offseason.fibaEvent,
+          teams: field,
+          stage: 0, // 0=Group G1, 1=Group G2, 2=Quarterfinal, 3=Semifinal, 4=Medal Game, 5=Done
+          w: 0, l: 0,
+          ptsTot: 0, gp: 0,
+          medal: null,
+          logs: [],
+          oppOrder: [field[1].id, field[2].id, field[3].id, field[4].id, field[5].id],
+          eliminated: false
+        };
+        this.toast(`${myTeam.flag} Joined Team ${myTeam.name} for the ${s.offseason.fibaEvent}!`);
+        this.save();
+        this.renderAll();
+      },
+
+      declineFiba() {
+        const s = this.state;
+        s.tp += 130;
+        s.offseason.fibaSummary = 'Skipped international duty — spent the summer in private skill workouts (+130 TP).';
+        this.proceedToDraftAndFA();
+      },
+
+      simFibaGame(simRest = false) {
+        const s = this.state;
+        const f = s.offseason.fiba;
+        if (!f || f.stage >= 5) return;
+
+        const stages = ['Group Game 1', 'Group Game 2', 'Quarterfinal', 'Semifinal', 'Gold Medal Game'];
+        const runOne = () => {
+          const myTeam = f.teams[0];
+          const oppId = f.oppOrder[Math.min(f.stage, f.oppOrder.length - 1)];
+          const oppTeam = f.teams.find(t => t.id === oppId) || f.teams[1];
+          const isBronze = f.stage === 4 && f.eliminated;
+          const label = isBronze ? `FIBA Bronze Game` : `FIBA ${stages[f.stage]}`;
+
+          const box = this.simulateDetailedBoxScore(myTeam, oppTeam, 'A', { label, isFiba: true });
+          const won = box.a.score > box.b.score;
+          const uLine = box.a.lines.find(x => x.isUser);
+          f.gp++; f.ptsTot += uLine.pts;
+          if (won) f.w++; else f.l++;
+          f.logs.unshift({ label, opp: oppTeam.fullName, score: `${box.a.score}-${box.b.score}`, won, line: `${uLine.pts}P/${uLine.reb}R/${uLine.ast}A`, boxId: box.id });
+          this.recordUserFromBox(box, false);
+
+          if (f.stage <= 1) {
+            f.stage++;
+          } else if (f.stage === 2) {
+            if (won) f.stage = 3;
+            else { f.stage = 5; f.medal = 'Quarterfinalist'; }
+          } else if (f.stage === 3) {
+            if (won) f.stage = 4; // Gold Medal Game
+            else { f.eliminated = true; f.stage = 4; } // Bronze Medal Game
+          } else if (f.stage === 4) {
+            f.stage = 5;
+            if (!isBronze && won) {
+              f.medal = '🥇 GOLD MEDAL';
+              s.player.careerStats.fibaGold++;
+              s.player.careerStats.fibaMedals++;
+              s.fans += 95000; s.tp += 160;
+              if (f.ptsTot / Math.max(1, f.gp) >= 18) {
+                s.player.careerStats.fibaMvp++;
+                f.medal = '🥇 GOLD MEDAL + FIBA MVP';
+              }
+              this.addNews(`${myTeam.fullName} won GOLD at the ${f.event}!`);
+            } else if (!isBronze && !won) {
+              f.medal = '🥈 SILVER MEDAL';
+              s.player.careerStats.fibaMedals++;
+              s.fans += 45000; s.tp += 90;
+            } else if (isBronze && won) {
+              f.medal = '🥉 BRONZE MEDAL';
+              s.player.careerStats.fibaMedals++;
+              s.fans += 25000; s.tp += 60;
+            } else {
+              f.medal = '4th Place';
+            }
+          }
+        };
+
+        if (simRest) {
+          while (f.stage < 5) runOne();
+        } else {
+          runOne();
+        }
+
+        if (f.stage >= 5) {
+          s.offseason.fibaSummary = `${f.teams[0].fullName} finished ${f.medal} (${f.w}-${f.l}, ${(f.ptsTot/Math.max(1,f.gp)).toFixed(1)} PPG) at the ${f.event}.`;
+          this.toast(`${f.teams[0].flag} ${f.medal}!`);
+        }
+
+        this.save();
+        this.renderAll();
+      },
+
+      proceedToDraftAndFA() {
+        const s = this.state;
+        // Generate Top 5 Incoming NBA Draft Prospects (BBGM style preview!)
+        const lotteryTeams = [...s.league].sort((a, b) => a.w - b.w).slice(0, 5);
+        const used = new Set();
+        s.league.forEach(t => t.roster.forEach(p => used.add(p.name)));
+        const draftClass = lotteryTeams.map((t, idx) => {
+          const pos = ['PG','SG','SF','PF','C'][Math.floor(Math.random() * 5)];
+          const p = makeBenchPlayer(t.id, pos, 0, used);
+          p.age = 19;
+          p.ovr = Math.max(76, 82 - idx + Math.floor(Math.random() * 3 - 1));
+          p.pot = Math.min(98, p.ovr + 8 + Math.floor(Math.random() * 7));
+          p.salary = estimateSalary(p.ovr, 19);
+          return { pick: idx + 1, teamId: t.id, teamName: `${t.city} ${t.name}`, player: p };
+        });
+
+        s.offseason.draftClass = draftClass;
+        s.offseason.step = 'draft_fa';
+        this.save();
+        this.renderAll();
+      },
+
+      generateContractOffers() {
+        const ovr = this.getOVR();
+        const myTeam = this.getMyTeam();
+        const baseAnnual = ovr >= 94 ? 56000000
+          : ovr >= 89 ? 46000000
+          : ovr >= 84 ? 33000000
+          : ovr >= 79 ? 20000000
+          : ovr >= 75 ? 11500000
+          : 5200000;
+
+        const others = this.state.league.filter(t => t.id !== myTeam.id).sort(() => Math.random() - 0.5).slice(0, 3);
+        return [myTeam, ...others].map((t, idx) => {
+          const mult = idx === 0 ? 1.06 : (0.92 + Math.random() * 0.18);
+          const years = ovr >= 84 ? 4 : (ovr >= 78 ? 3 : 2);
+          const annual = Math.round((baseAnnual * mult) / 100000) * 100000;
+          return { teamId:t.id, teamName:`${t.city} ${t.name}`, teamOvr:Math.round(this.getTeamOVR(t)), annual, years, isIncumbent:idx===0 };
+        });
+      },
+
+      acceptOffer(idx) {
+        const s = this.state;
+        const off = s.offseason.offers[idx];
+        if (!off) return;
+        s.player.teamId = off.teamId;
+        s.player.contract = {
+          annual: off.annual,
+          yearsLeft: off.years,
+          role: off.annual >= 45000000 ? 'Supermax' : (off.annual >= 30000000 ? 'Max Deal' : 'Starter Deal')
+        };
+        s.offseason.signed = true;
+        this.standingsConf = this.getMyTeam().conf;
+        this.addNews(`${s.player.name} signed ${off.years}yr/$${fmt(off.annual)} with ${off.teamName}.`);
+        this.toast(`✍️ Signed with ${off.teamName}!`);
+        this.save();
+        this.renderAll();
+      },
+
+      startNextSeason() {
+        const s = this.state;
+        if (!s.offseason.signed) {
+          this.toast('Sign your Free Agency contract first!');
+          return;
+        }
+
+        // Inject top 5 drafted rookies into their lottery teams
+        if (s.offseason.draftClass) {
+          s.offseason.draftClass.forEach(dc => {
+            const tm = s.league.find(t => t.id === dc.teamId);
+            if (tm) tm.roster.push(dc.player);
+          });
+        }
+
+        // Player aging + subtle offseason progression
+        s.player.age++;
+        if (s.player.age <= 24) {
+          const keys = Object.keys(s.player.attrs);
+          const k = keys[Math.floor(Math.random() * keys.length)];
+          if (s.player.attrs[k] < 96) s.player.attrs[k]++;
+        }
+
+        // BBGM-style OVR / POT League Progression & Roster Maintenance (keep 13 players per team)
+        const usedNames = new Set();
+        s.league.forEach(t => t.roster.forEach(p => usedNames.add(p.name)));
+
+        s.league.forEach(t => {
+          t.w = 0; t.l = 0;
+          t.roster.forEach(p => {
+            p.gp = 0; p.min = 0; p.pts = 0; p.reb = 0; p.ast = 0; p.stl = 0; p.blk = 0;
+            p.age++;
+            if (p.age <= 24 && p.ovr < p.pot) {
+              const jump = Math.min(p.pot - p.ovr, Math.floor(Math.random() * 4));
+              p.ovr += jump;
+              p.pot = Math.max(p.ovr, p.pot + Math.floor(Math.random() * 3 - 1));
+            } else if (p.age <= 28) {
+              p.ovr = Math.min(98, p.ovr + (Math.random() < 0.25 ? 1 : 0));
+              p.pot = Math.max(p.ovr, p.pot - 1);
+            } else if (p.age >= 32) {
+              const drop = Math.random() < 0.65 ? Math.floor(Math.random() * 3) + 1 : 0;
+              p.ovr = Math.max(67, p.ovr - drop);
+              p.pot = p.ovr;
+            }
+            p.salary = estimateSalary(p.ovr, p.age);
+          });
+
+          // Retire veterans & trim/fill to 13 players
+          t.roster = t.roster.filter(p => !(p.age >= 39 && p.ovr <= 78) && p.age <= 43);
+          t.roster.sort((a, b) => (b.ovr + (b.age <= 22 ? 4 : 0)) - (a.ovr + (a.age <= 22 ? 4 : 0)));
+          if (t.roster.length > 13) t.roster = t.roster.slice(0, 13);
+          while (t.roster.length < 13) {
+            const pos = ['PG','SG','SF','PF','C'][t.roster.length % 5];
+            t.roster.push(makeBenchPlayer(t.id, pos, 5, usedNames));
+          }
+          t.roster.sort((a, b) => b.ovr - a.ovr);
+        });
+
+        s.seasonYear++;
+        s.seasonNum++;
+        s.phase = 'regular';
+        s.gameDay = 0;
+        s.playoffs = null;
+        s.offseason = null;
+        s.tradesThisSeason = 0;
+        s.pendingDilemma = null;
+        s.player.seasonStats = { gp:0, min:0, pts:0, reb:0, ast:0, stl:0, blk:0, fgm:0, fga:0, tpm:0, tpa:0, tov:0 };
+
+        this.save();
+        this.setTab('career');
+        this.toast(`Season ${s.seasonYear - 1}-${String(s.seasonYear).slice(2)} Tip-Off!`);
+      },
+
+      // ================================================================
+      // TRAINING, BRAND, DEALS & FRONT OFFICE ACTIONS
+      // ================================================================
+      buyAttr(key) {
+        const s = this.state;
+        const cost = this.getAttrCost(key);
+        if (s.player.attrs[key] >= 99 || s.tp < cost.tp || s.cash < cost.cash) return;
+
+        // Check badge upgrades before vs after
+        const before = BADGES.map(b => getBadgeTier(b, s.player.attrs));
+        s.tp -= cost.tp;
+        s.cash -= cost.cash;
+        s.player.attrs[key]++;
+        const after = BADGES.map(b => getBadgeTier(b, s.player.attrs));
+
+        after.forEach((tier, i) => {
+          if (tier > before[i]) {
+            this.toast(`🏅 Badge Upgraded: ${BADGES[i].name} → ${TIER_NAMES[tier]}!`);
+          }
+        });
+        this.save();
+        this.renderAll();
+      },
+
+      resolveDilemma(choice) {
+        const s = this.state;
+        if (!s.pendingDilemma) return;
+        const d = DILEMMAS[s.pendingDilemma.idx];
+        (choice === 'a' ? d.a : d.b).run(s);
+        s.pendingDilemma = null;
+        this.save();
+        this.renderAll();
+      },
+
+      unlockBrand() {
+        const s = this.state;
+        if (s.brand.unlocked || this.getOVR() < 80 || s.fans < 150000 || s.cash < 250000) return;
+        const inp = document.getElementById('brand-launch-name');
+        if (inp && inp.value.trim()) s.brand.name = inp.value.trim().toUpperCase();
+        s.cash -= 250000;
+        s.brand.unlocked = true;
+        this.addNews(`${s.player.name} launched independent fashion label ${s.brand.name}.`);
+        this.toast(`🧥 ${s.brand.name} is LIVE!`);
+        this.save();
+        this.renderAll();
+      },
+
+      launchDrop(dropId) {
+        const s = this.state;
+        if (!s.brand.unlocked || s.brand.activeDrop) return;
+        const d = BRAND_DROPS.find(x => x.id === dropId);
+        if (!d || s.cash < d.launchCost || s.fans < d.reqFans) return;
+        s.cash -= d.launchCost;
+        s.brand.activeDrop = { ...d, sold: 0 };
+        this.toast(`🚀 Launched: ${d.name}`);
+        this.save();
+        this.renderAll();
+      },
+
+      buyBrandUpgrade(key) {
+        const s = this.state;
+        const cost = this.getBrandUpgradeCost(key);
+        if (!s.brand.unlocked || s.cash < cost) return;
+        s.cash -= cost;
+        s.brand[key]++;
+        this.save();
+        this.renderAll();
+      },
+
+      signSponsor(id) {
+        const s = this.state;
+        if (s.sponsors.includes(id)) return;
+        const sp = SPONSORS.find(x => x.id === id);
+        if (!sp || this.getOVR() < sp.reqOvr || s.fans < sp.reqFans) return;
+        s.sponsors.push(id);
+        s.cash += sp.bonus;
+        this.toast(`🤝 Signed ${sp.name}! +$${fmt(sp.bonus)} bonus`);
+        this.save();
+        this.renderAll();
+      },
+
+      buyStaff(key) {
+        if (!this.hasFullControl()) return;
+        const cost = this.getStaffCost(key);
+        if (this.state.cash < cost) return;
+        this.state.cash -= cost;
+        this.state.staff[key]++;
+        this.toast('Front Office staff upgraded!');
+        this.save();
+        this.renderAll();
+      },
+
+      proposeTrade(targetTeamId, targetPlayerId, myPlayerId) {
+        const s = this.state;
+        if (!this.hasInfluence() || s.tradesThisSeason >= 2) {
+          this.toast('Max 2 Front Office trades per season!');
+          return;
+        }
+        const myTeam = this.getMyTeam();
+        const otherTeam = s.league.find(t => t.id === targetTeamId);
+        const myIdx = myTeam.roster.findIndex(p => p.id === myPlayerId);
+        const otIdx = otherTeam.roster.findIndex(p => p.id === targetPlayerId);
+        if (myIdx < 0 || otIdx < 0) return;
+
+        const myP = myTeam.roster[myIdx], otP = otherTeam.roster[otIdx];
+        const val = (p) => p.ovr * 2.1 + p.pot * 0.45 + Math.max(0, 27 - p.age) * 1.1;
+        const myVal = val(myP) + (this.hasFullControl() ? 6 : 2);
+
+        if (myVal + 4 >= val(otP)) {
+          myTeam.roster[myIdx] = otP;
+          otherTeam.roster[otIdx] = myP;
+          myTeam.roster.sort((a, b) => b.ovr - a.ovr);
+          otherTeam.roster.sort((a, b) => b.ovr - a.ovr);
+          s.tradesThisSeason++;
+          s.chemistry = Math.max(50, s.chemistry - 3);
+          this.addNews(`${myTeam.id} traded ${myP.name} to ${otherTeam.id} for ${otP.name} (${otP.ovr} OVR).`);
+          this.toast(`🚨 TRADE OFFICIAL: Acquired ${otP.name} (${otP.ovr} OVR)!`);
+          this.save();
+          this.renderAll();
+        } else {
+          this.toast(`❌ ${otherTeam.name} GM declined — ${otP.name} has higher value.`);
+        }
+      },
+
+      // ================================================================
+      // BOX SCORE & TEAM INSPECTOR MODALS
+      // ================================================================
+      openBoxScore(boxId, activeSide = null) {
+        const box = this.state.gameLogs.find(g => g.id === boxId);
+        if (!box) return;
+        const side = activeSide || (box.userSide === 'A' ? 'a' : 'b');
+        const teamObj = box[side];
+        const totals = teamObj.lines.reduce((acc, l) => {
+          acc.min += l.min; acc.pts += l.pts; acc.reb += l.reb; acc.ast += l.ast;
+          acc.stl += l.stl; acc.blk += l.blk; acc.fgm += l.fgm; acc.fga += l.fga;
+          acc.tpm += l.tpm; acc.tpa += l.tpa; acc.tov += l.tov;
+          return acc;
+        }, { min:0, pts:0, reb:0, ast:0, stl:0, blk:0, fgm:0, fga:0, tpm:0, tpa:0, tov:0 });
+
+        const qHtml = `
+          <table class="q-table">
+            <thead><tr><th>TEAM</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>TOT</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>${box.a.id}</td><td>${box.a.q[0]}</td><td>${box.a.q[1]}</td><td>${box.a.q[2]}</td><td>${box.a.q[3]}</td>
+                <td style="font-weight:900;color:${box.a.score>box.b.score?'var(--gold)':'var(--text)'}">${box.a.score}</td>
+              </tr>
+              <tr>
+                <td>${box.b.id}</td><td>${box.b.q[0]}</td><td>${box.b.q[1]}</td><td>${box.b.q[2]}</td><td>${box.b.q[3]}</td>
+                <td style="font-weight:900;color:${box.b.score>box.a.score?'var(--gold)':'var(--text)'}">${box.b.score}</td>
+              </tr>
+            </tbody>
+          </table>`;
+
+        const switchHtml = `
+          <div class="subtabs" style="margin-bottom:9px">
+            <button class="subtab-btn ${side==='a'?'active':''}" onclick="app.openBoxScore('${box.id}','a')">${box.a.name} (${box.a.score})</button>
+            <button class="subtab-btn ${side==='b'?'active':''}" onclick="app.openBoxScore('${box.id}','b')">${box.b.name} (${box.b.score})</button>
+          </div>`;
+
+        const tableHtml = `
+          <div class="box-scroll">
+            <table class="box-table">
+              <thead>
+                <tr><th>PLAYER</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>FG</th><th>3P</th><th>TO</th></tr>
+              </thead>
+              <tbody>
+                ${teamObj.lines.map(l => `
+                  <tr class="${l.isUser?'user-row':''}">
+                    <td>${l.name} <span style="color:var(--muted);font-size:9.5px">${l.pos}</span></td>
+                    <td>${l.min}</td>
+                    <td style="font-weight:800">${l.pts}</td>
+                    <td>${l.reb}</td>
+                    <td>${l.ast}</td>
+                    <td>${l.stl}</td>
+                    <td>${l.blk}</td>
+                    <td>${l.fgm}-${l.fga}</td>
+                    <td>${l.tpm}-${l.tpa}</td>
+                    <td>${l.tov}</td>
+                  </tr>`).join('')}
+                <tr class="total-row">
+                  <td>TOTAL</td>
+                  <td>${totals.min}</td>
+                  <td>${totals.pts}</td>
+                  <td>${totals.reb}</td>
+                  <td>${totals.ast}</td>
+                  <td>${totals.stl}</td>
+                  <td>${totals.blk}</td>
+                  <td>${totals.fgm}-${totals.fga}</td>
+                  <td>${totals.tpm}-${totals.tpa}</td>
+                  <td>${totals.tov}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>`;
+
+        this.openModal(
+          `<span>${box.label} • Box Score</span><span class="pill gold">${box.a.id} ${box.a.score}-${box.b.score} ${box.b.id}</span>`,
+          qHtml + switchHtml + tableHtml,
+          `<button class="full-btn" onclick="app.closeModal()">Close Box Score</button>`
+        );
+      },
+
+      inspectTeam(teamId) {
+        const t = this.state.league.find(x => x.id === teamId);
+        if (!t) return;
+        const pay = this.getTeamPayroll(t);
+        const rows = t.roster.map((p, i) => `
+          <div class="hist-row">
+            <span><span style="color:var(--muted);font-size:10px">${i<5?'★ ':'  '}</span><b>${p.name}</b> <span style="color:var(--muted)">(${p.pos} • ${p.age}y)</span></span>
+            <span style="display:flex;gap:4px;align-items:center">
+              <span class="row-lvl">${p.ovr}</span>
+              <span class="row-pot">${p.pot}P</span>
+            </span>
+          </div>`).join('');
+
+        const userRow = t.id === this.state.player.teamId ? `
+          <div class="hist-row" style="background:var(--gold-dim);padding:8px 6px;border-radius:8px;margin-bottom:4px">
+            <span><b>${this.state.player.name} (YOU)</b> <span style="color:var(--muted)">(${this.state.player.pos} • ${this.state.player.age}y)</span></span>
+            <span class="pill gold">${this.getOVR()} OVR</span>
+          </div>` : '';
+
+        this.openModal(
+          `${t.city} ${t.name} (${t.w}-${t.l})`,
+          `<div style="margin-bottom:8px;font-size:11.5px">
+            Team OVR: <b style="color:var(--gold)">${Math.round(this.getTeamOVR(t))}</b> • Roster: <b>${t.roster.length + (t.id===this.state.player.teamId?1:0)} players</b> • Payroll: <b style="color:${pay>LUXURY_TAX?'var(--red)':'var(--green)'}">$${fmt(pay)}</b>
+          </div>${userRow}${rows}`,
+          `<button class="full-btn" onclick="app.closeModal()">Close</button>`
+        );
+      },
+
+      // ================================================================
+      // UI RENDERERS
+      // ================================================================
+      setTab(t) {
+        this.tab = t;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('nav-' + t).classList.add('active');
+        this.renderAll();
+      },
+
+      renderAll() {
+        if (!this.state) return;
+        this.updateHUD();
+        const view = document.getElementById('main-view');
+        if (this.tab === 'career') view.innerHTML = this.renderCareer();
+        else if (this.tab === 'league') view.innerHTML = this.renderLeague();
+        else if (this.tab === 'brand') view.innerHTML = this.renderBrand();
+        else if (this.tab === 'deals') view.innerHTML = this.renderDeals();
+        else view.innerHTML = this.renderLegacy();
+      },
+
+      updateHUD() {
+        const s = this.state;
+        const ovr = this.getOVR();
+        const mt = this.getMyTeam();
+        const c = this.getCountry(s.player.nat);
+        const { role } = this.getPlayerRoleAndMinutes();
+
+        document.getElementById('hud-ovr').textContent = ovr;
+        document.getElementById('hud-name').textContent = `${c.flag} ${s.player.name} #${s.player.jersey}`;
+        document.getElementById('hud-sub').textContent = `${s.seasonYear-1}-${String(s.seasonYear).slice(2)} • ${mt.id} (${mt.w}-${mt.l}) • ${s.player.pos} • Age ${s.player.age}`;
+        document.getElementById('hud-role').textContent = role;
+        document.getElementById('hud-cash').textContent = '$' + fmt(s.cash);
+        document.getElementById('hud-fans').textContent = fmt(s.fans);
+        document.getElementById('hud-tp').textContent = fmt(s.tp) + ' TP';
+
+        const canUpgrade = ATTR_META.some(m => { const x = this.getAttrCost(m.k); return s.tp >= x.tp && s.cash >= x.cash; });
+        const canSponsor = SPONSORS.some(sp => !s.sponsors.includes(sp.id) && ovr >= sp.reqOvr && s.fans >= sp.reqFans);
+        const canUnlockBrand = !s.brand.unlocked && ovr >= 80 && s.fans >= 150000 && s.cash >= 250000;
+        const canDrop = s.brand.unlocked && !s.brand.activeDrop && BRAND_DROPS.some(d => s.cash >= d.launchCost && s.fans >= d.reqFans);
+
+        document.getElementById('dot-career').classList.toggle('show', !!s.pendingDilemma || canUpgrade || s.phase === 'offseason');
+        document.getElementById('dot-deals').classList.toggle('show', canSponsor);
+        document.getElementById('dot-brand').classList.toggle('show', canUnlockBrand || canDrop);
+      },
+
+      renderCareer() {
+        const s = this.state;
+        const p = s.player;
+        const mt = this.getMyTeam();
+        const g = Math.max(1, p.seasonStats.gp);
+        const { mpg } = this.getPlayerRoleAndMinutes();
+        const seed = this.getConfStandings(mt.conf).findIndex(t => t.id === mt.id) + 1;
+        const lastBox = s.gameLogs[0];
+
+        // ---- OFFSEASON (FIBA + DRAFT + FA) ----
+        if (s.phase === 'offseason' && s.offseason) {
+          const os = s.offseason;
+          const c = this.getCountry(p.nat);
+
+          if (os.step === 'fiba_invite') {
+            return `
+              <div class="card" style="border-color:rgba(229,192,123,0.45)">
+                <div class="card-header">
+                  <span class="card-title">${s.seasonYear} Season Recap</span>
+                  <span class="pill gold">Season ${s.seasonNum}</span>
+                </div>
+                <div style="font-size:12.5px;line-height:1.65">
+                  🏆 <b>NBA Champions:</b> ${os.champName}<br>
+                  🏅 <b>League MVP:</b> ${os.mvpName}<br>
+                  🌟 <b>Your Honors:</b> ${os.awardsWon.length ? os.awardsWon.join(' • ') : 'None yet — keep grinding!'}
+                </div>
+              </div>
+
+              <div class="fiba-banner">
+                <div class="card-header">
+                  <span class="pill blue">🌍 INTERNATIONAL BASKETBALL</span>
+                  <span class="pill gold">${os.fibaEvent}</span>
+                </div>
+                ${os.invitedFiba ? `
+                  <div style="font-size:15px;font-weight:850;margin-bottom:5px">${c.flag} Team ${c.name} Call-Up!</div>
+                  <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:12px">
+                    Your national federation selected you for the <b>${os.fibaEvent}</b>. Compete against the world's best for Gold Medals, FIBA MVP, and massive global fans.
+                  </div>
+                  <div class="btn-row">
+                    <button class="full-btn blue" onclick="app.acceptFiba()">Represent ${c.flag} ${c.name}</button>
+                    <button class="sec-btn" onclick="app.declineFiba()">Skip & Train (+130 TP)</button>
+                  </div>` : `
+                  <div style="font-size:14px;font-weight:800;margin-bottom:4px">${c.flag} Not Selected for Team ${c.name}</div>
+                  <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:12px">
+                    Team ${c.name} requires <b>${c.callOvr}+ OVR</b> for international selection (Current: ${this.getOVR()} OVR). Use the summer to hit the lab!
+                  </div>
+                  <button class="full-btn" onclick="app.declineFiba()">Summer Workout (+130 TP) & Continue</button>`}
+              </div>`;
+          }
+
+          if (os.step === 'fiba_play' && os.fiba) {
+            const f = os.fiba;
+            const stages = ['Group Game 1', 'Group Game 2', 'Quarterfinal', 'Semifinal', f.eliminated ? 'Bronze Medal Game' : 'Gold Medal Game', 'Tournament Complete'];
+            return `
+              <div class="fiba-banner">
+                <div class="card-header">
+                  <span class="pill blue">${f.teams[0].flag} ${f.event}</span>
+                  <span class="pill gold">${f.w}-${f.l} • ${stages[f.stage]}</span>
+                </div>
+                <div style="font-size:12.5px;margin-bottom:10px">
+                  ${f.stage < 5
+                    ? `Next Matchup: <b>${f.teams[0].fullName}</b> vs <b>${(f.teams.find(t=>t.id===f.oppOrder[Math.min(f.stage,4)])||f.teams[1]).fullName}</b>`
+                    : `<b>Final Result:</b> <span style="color:var(--gold)">${f.medal}</span> (${(f.ptsTot/Math.max(1,f.gp)).toFixed(1)} PPG)`}
+                </div>
+                ${f.stage < 5 ? `
+                  <div class="btn-row">
+                    <button class="sim-btn blue-fill" onclick="app.simFibaGame(false)">Sim Next Game</button>
+                    <button class="sim-btn" onclick="app.simFibaGame(true)">Sim Tournament</button>
+                  </div>` : `
+                  <button class="full-btn" onclick="app.proceedToDraftAndFA()">Continue to NBA Draft & Free Agency</button>`}
+              </div>
+
+              <div class="card">
+                <div class="card-header"><span class="card-title">Tournament Results (Tap for Box Score)</span></div>
+                ${f.logs.length === 0
+                  ? `<div style="font-size:12px;color:var(--muted)">Sim your first FIBA game above.</div>`
+                  : f.logs.map(l => `
+                      <div class="last-game" onclick="app.openBoxScore('${l.boxId}')">
+                        <span class="res-badge ${l.won?'win':'loss'}">${l.won?'W':'L'} ${l.score}</span>
+                        <span style="flex:1;font-size:11.5px;margin-left:4px">${l.label} vs ${l.opp}</span>
+                        <span style="color:var(--gold);font-size:11px;font-weight:700">${l.line}</span>
+                      </div>`).join('')}
+              </div>`;
+          }
+
+          // Step: draft_fa
+          return `
+            ${os.fibaSummary ? `
+              <div class="card" style="border-color:rgba(96,165,250,0.4)">
+                <div class="card-title" style="margin-bottom:4px">Summer International Report</div>
+                <div style="font-size:12px;color:var(--text)">${os.fibaSummary}</div>
+              </div>` : ''}
+
+            ${os.draftClass ? `
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">${s.seasonYear} NBA Draft Top 5</span>
+                  <span class="pill blue">Incoming Rookies</span>
+                </div>
+                <div class="item-list">
+                  ${os.draftClass.map(d => `
+                    <div class="row-item alt" style="padding:8px 10px">
+                      <div class="row-info">
+                        <div class="row-title"><span style="color:var(--gold)">#${d.pick}</span> ${d.player.name} <span class="pill">${d.teamId}</span></div>
+                        <div class="row-desc">${d.player.pos} • Age 19 • Drafted by ${d.teamName}</div>
+                      </div>
+                      <span style="display:flex;gap:4px"><span class="row-lvl">${d.player.ovr}</span><span class="row-pot">${d.player.pot}P</span></span>
+                    </div>`).join('')}
+                </div>
+              </div>` : ''}
+
+            ${os.needsContract && !os.signed ? `
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">Free Agency • Choose Your Deal</span>
+                  <span class="pill accent">Contract Expired</span>
+                </div>
+                <div class="item-list">
+                  ${os.offers.map((o, i) => `
+                    <div class="row-item alt">
+                      <div class="row-info">
+                        <div class="row-title">${o.teamName} ${o.isIncumbent ? '<span class="pill gold">Re-Sign</span>' : ''}</div>
+                        <div class="row-desc">Team OVR: <b>${o.teamOvr}</b> • ${o.years} yrs / <b style="color:var(--green)">$${fmt(o.annual)}/yr</b></div>
+                      </div>
+                      <button class="buy-btn gold-btn" onclick="app.acceptOffer(${i})">Sign</button>
+                    </div>`).join('')}
+                </div>
+              </div>` : `
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">Tip-Off ${s.seasonYear}-${String(s.seasonYear+1).slice(2)}</span>
+                  <span class="pill green">${p.contract.yearsLeft} yr(s) left</span>
+                </div>
+                <div style="font-size:12px;color:var(--muted);margin-bottom:12px">
+                  All 30 full 13-man rosters will process OVR/POT development, veteran regression, and incoming rookies.
+                </div>
+                <button class="full-btn" onclick="app.startNextSeason()">Start Next NBA Season</button>
+              </div>`}
+          `;
+        }
+
+        // ---- DILEMMA BANNER ----
+        let dilemmaHTML = '';
+        if (s.pendingDilemma) {
+          const d = DILEMMAS[s.pendingDilemma.idx];
+          dilemmaHTML = `
+            <div class="decision-card">
+              <div class="decision-tag">⚡ ${d.tag}</div>
+              <div class="decision-text">${d.text}</div>
+              <div class="decision-actions">
+                <button class="dec-btn" onclick="app.resolveDilemma('a')">
+                  <span class="dec-btn-title">${d.a.label}</span><span class="dec-btn-fx">${d.a.fx}</span>
+                </button>
+                <button class="dec-btn" onclick="app.resolveDilemma('b')">
+                  <span class="dec-btn-title">${d.b.label}</span><span class="dec-btn-fx">${d.b.fx}</span>
+                </button>
+              </div>
+            </div>`;
+        }
+
+        // ---- LAST GAME BOX PREVIEW ----
+        let lastGameHtml = '';
+        if (lastBox) {
+          const myS = lastBox.userSide === 'A' ? lastBox.a : lastBox.b;
+          const opS = lastBox.userSide === 'A' ? lastBox.b : lastBox.a;
+          const ul = myS.lines.find(x => x.isUser);
+          const won = myS.score > opS.score;
+          lastGameHtml = `
+            <div class="last-game" onclick="app.openBoxScore('${lastBox.id}')">
+              <span class="res-badge ${won?'win':'loss'}">${won?'W':'L'} ${myS.score}-${opS.score} vs ${opS.id}</span>
+              <span style="color:var(--muted);font-size:11px;flex:1;text-align:right">${ul.pts}P • ${ul.reb}R • ${ul.ast}A</span>
+              <span class="pill blue" style="font-size:9px;padding:2px 6px">BOX</span>
+            </div>`;
+        }
+
+        // ---- SIM PANEL ----
+        let simPanel = '';
+        if (s.phase === 'regular') {
+          const pct = (s.gameDay / 82) * 100;
+          const fgPct = p.seasonStats.fga > 0 ? ((p.seasonStats.fgm / p.seasonStats.fga) * 100).toFixed(1) : '0.0';
+          simPanel = `
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">${mt.city} ${mt.name} • Game ${s.gameDay}/82</span>
+                <span class="pill ${seed<=8?'green':'red'}">#${seed} ${mt.conf} (${mt.w}-${mt.l})</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)">
+                <span>Team: <b style="color:var(--text)">${Math.round(this.getTeamOVR(mt))}</b> • Chem: <b style="color:var(--text)">${Math.round(s.chemistry)}%</b></span>
+                <span>Role: <b style="color:var(--gold)">${mpg} MPG</b> • FG: <b style="color:var(--text)">${fgPct}%</b></span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+              ${lastGameHtml}
+              <div class="avg-grid">
+                <div class="avg-cell"><div class="avg-val">${(p.seasonStats.pts/g).toFixed(1)}</div><div class="avg-lbl">PPG</div></div>
+                <div class="avg-cell"><div class="avg-val">${(p.seasonStats.reb/g).toFixed(1)}</div><div class="avg-lbl">RPG</div></div>
+                <div class="avg-cell"><div class="avg-val">${(p.seasonStats.ast/g).toFixed(1)}</div><div class="avg-lbl">APG</div></div>
+                <div class="avg-cell"><div class="avg-val">+$${fmt(this.getNetPayPerGame())}</div><div class="avg-lbl">/ GAME</div></div>
+              </div>
+              <div class="sim-grid">
+                <button class="sim-btn primary" onclick="app.simGames(1)">+1G</button>
+                <button class="sim-btn" onclick="app.simGames(5)">+5G</button>
+                <button class="sim-btn" onclick="app.simGames(15)">+15G</button>
+                <button class="sim-btn" onclick="app.simGames(82)">Season</button>
+              </div>
+            </div>`;
+        } else {
+          const rNames = ['First Round', 'Conference Semis', 'Conference Finals', 'NBA FINALS'];
+          const po = s.playoffs;
+          const mySer = po.series.find(x => x.a === mt.id || x.b === mt.id);
+          simPanel = `
+            <div class="card" style="border-color:rgba(249,115,22,0.45)">
+              <div class="card-header">
+                <span class="card-title">NBA Playoffs • ${rNames[po.round]}</span>
+                <span class="pill accent">${mySer ? 'IN CONTENTION' : 'WATCHING'}</span>
+              </div>
+              ${mySer ? `
+                <div style="font-size:15px;font-weight:850;margin-bottom:4px">
+                  (${mySer.sa}) ${mySer.a} ${mySer.wa} — ${mySer.wb} ${mySer.b} (${mySer.sb})
+                </div>` : `
+                <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Eliminated from Playoffs. Sim forward to enter Offseason & FIBA.</div>`}
+              ${lastGameHtml}
+              <div class="sim-grid" style="grid-template-columns:1fr 1fr 1fr">
+                <button class="sim-btn accent-fill" onclick="app.simPlayoffStep('game')">Sim Game</button>
+                <button class="sim-btn" onclick="app.simPlayoffStep('round')">Sim Round</button>
+                <button class="sim-btn" onclick="app.simPlayoffStep('all')">Sim All</button>
+              </div>
+            </div>`;
+        }
+
+        // ---- CAREER SUBTABS: TRAIN | BADGES | GAME LOG ----
+        const bFx = getAllBadgeEffects(p.attrs);
+        const subBar = `
+          <div class="subtabs">
+            <button class="subtab-btn ${this.careerSub==='train'?'active':''}" onclick="app.careerSub='train';app.renderAll()">Train</button>
+            <button class="subtab-btn ${this.careerSub==='badges'?'active':''}" onclick="app.careerSub='badges';app.renderAll()">Badges (${bFx.unlockedCount}/${BADGES.length})</button>
+            <button class="subtab-btn ${this.careerSub==='gamelog'?'active':''}" onclick="app.careerSub='gamelog';app.renderAll()">Box Logs</button>
+          </div>`;
+
+        let subBody = '';
+        if (this.careerSub === 'train') {
+          subBody = `
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Skill Development</span>
+                <span class="pill blue">${fmt(s.tp)} TP Available</span>
+              </div>
+              <div class="item-list">
+                ${ATTR_META.map(m => {
+                  const v = p.attrs[m.k];
+                  const c = this.getAttrCost(m.k);
+                  const max = v >= 99;
+                  const locked = s.tp < c.tp || s.cash < c.cash;
+                  return `
+                    <div class="row-item alt">
+                      <div class="row-info">
+                        <div class="row-title">${m.label} <span class="row-lvl">${v}</span></div>
+                        <div class="row-desc">${m.desc}</div>
+                      </div>
+                      ${max
+                        ? `<button class="buy-btn owned" disabled>MAX</button>`
+                        : `<button class="buy-btn" onclick="app.buyAttr('${m.k}')" ${locked?'disabled':''}>${fmt(c.tp)} TP<br><span style="font-weight:600;opacity:0.85">$${fmt(c.cash)}</span></button>`}
+                    </div>`;
+                }).join('')}
+              </div>
+            </div>`;
+        } else if (this.careerSub === 'badges') {
+          subBody = `
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">2K Badge Loadout</span>
+                <span class="pill purple">${bFx.legendCount} Legend</span>
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:10px">
+                Badges auto-unlock from attributes (Bronze → Silver → Gold → HOF → Legend) and directly buff box scores & team wins.
+              </div>
+              <div class="badge-grid">
+                ${BADGES.map(b => {
+                  const tier = getBadgeTier(b, p.attrs);
+                  const nextIdx = tier < 5 ? tier : null;
+                  const attrShort = { shooting:'SHO', finishing:'FIN', playmaking:'PLY', perimDef:'PDEF', intDef:'IDEF', athleticism:'ATH' };
+                  let nextTxt = 'MAX TIER REACHED';
+                  if (nextIdx !== null) {
+                    nextTxt = `Next (${TIER_NAMES[nextIdx+1]}): ${attrShort[b.attr]} ${b.req[nextIdx]}`;
+                    if (b.attr2 && nextIdx >= 3) {
+                      nextTxt += ` + ${attrShort[b.attr2]} ${nextIdx===4 ? b.req2 : b.req2-6}`;
+                    }
+                  }
+                  return `
+                    <div class="badge-card ${tier>0?'unlocked':''} ${tier===5?'legend':''}">
+                      <div class="badge-top">
+                        <span class="badge-cat">${b.cat}</span>
+                        <span class="tier-badge tier-${tier}">${TIER_NAMES[tier]}</span>
+                      </div>
+                      <div class="badge-name">${b.name}</div>
+                      <div class="badge-req">${b.desc}</div>
+                      <div class="badge-req" style="color:${tier===5?'var(--gold)':'var(--blue)'};font-weight:700">${nextTxt}</div>
+                    </div>`;
+                }).join('')}
+              </div>
+            </div>`;
+        } else {
+          subBody = `
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Recent Box Scores (Tap Any Game)</span>
+                <span class="pill gold">Last ${s.gameLogs.length}</span>
+              </div>
+              ${s.gameLogs.length === 0
+                ? `<div style="font-size:12px;color:var(--muted)">Sim games to record full box scores.</div>`
+                : `<div class="item-list">` + s.gameLogs.map(box => {
+                    const myS = box.userSide === 'A' ? box.a : box.b;
+                    const opS = box.userSide === 'A' ? box.b : box.a;
+                    const ul = myS.lines.find(x => x.isUser);
+                    const won = myS.score > opS.score;
+                    return `
+                      <div class="last-game" style="margin-top:0" onclick="app.openBoxScore('${box.id}')">
+                        <span class="res-badge ${won?'win':'loss'}">${won?'W':'L'} ${myS.score}-${opS.score}</span>
+                        <span style="flex:1;font-size:11.5px">${box.label} vs <b>${opS.id}</b></span>
+                        <span style="color:var(--gold);font-size:11px;font-weight:750">${ul.pts}P/${ul.reb}R/${ul.ast}A</span>
+                      </div>`;
+                  }).join('') + `</div>`}
+            </div>`;
+        }
+
+        return dilemmaHTML + simPanel + subBar + subBody;
+      },
+
+      renderLeague() {
+        const s = this.state;
+        const subBar = `
+          <div class="subtabs">
+            <button class="subtab-btn ${this.leagueSub==='standings'?'active':''}" onclick="app.leagueSub='standings';app.renderAll()">Standings</button>
+            <button class="subtab-btn ${this.leagueSub==='roster'?'active':''}" onclick="app.leagueSub='roster';app.renderAll()">Roster</button>
+            <button class="subtab-btn ${this.leagueSub==='leaders'?'active':''}" onclick="app.leagueSub='leaders';app.renderAll()">MVP Race</button>
+            <button class="subtab-btn ${this.leagueSub==='frontoffice'?'active':''}" onclick="app.leagueSub='frontoffice';app.renderAll()">Front Office</button>
+          </div>`;
+
+        let body = '';
+        if (this.leagueSub === 'standings') {
+          if (s.phase === 'playoffs' && s.playoffs) {
+            const rNames = ['First Round', 'Conference Semis', 'Conference Finals', 'NBA Finals'];
+            body += `
+              <div class="card">
+                <div class="card-header"><span class="card-title">Playoff Bracket • ${rNames[s.playoffs.round]}</span><span class="pill accent">Best of 7</span></div>
+                <div class="item-list">
+                  ${s.playoffs.series.map(ser => {
+                    const mine = ser.a === s.player.teamId || ser.b === s.player.teamId;
+                    return `<div class="series-box ${mine?'mine':''}"><span><b style="color:var(--muted)">(${ser.sa})</b> ${ser.a}</span><span style="font-weight:850;color:var(--gold)">${ser.wa} - ${ser.wb}</span><span>${ser.b} <b style="color:var(--muted)">(${ser.sb})</b></span></div>`;
+                  }).join('')}
+                </div>
+              </div>`;
+          }
+
+          const list = this.getConfStandings(this.standingsConf);
+          body += `
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">${this.standingsConf}ern Conf. (Tap Team)</span>
+                <div style="display:flex;gap:5px">
+                  <button class="pill ${this.standingsConf==='West'?'gold':''}" onclick="app.standingsConf='West';app.renderAll()">West</button>
+                  <button class="pill ${this.standingsConf==='East'?'gold':''}" onclick="app.standingsConf='East';app.renderAll()">East</button>
+                </div>
+              </div>
+              <div class="table-row head">
+                <span>#</span><span>Team</span><span style="text-align:center">OVR</span><span style="text-align:right">W-L</span><span style="text-align:right">PCT</span>
+              </div>
+              ${list.map((t, i) => {
+                const mine = t.id === s.player.teamId;
+                const pct = ((t.w / Math.max(1, t.w + t.l)) * 100).toFixed(0) + '%';
+                return `
+                  <div class="table-row clickable ${mine?'mine':''} ${i===7?'cutline':''}" onclick="app.inspectTeam('${t.id}')">
+                    <span style="color:var(--muted);font-weight:700">${i+1}</span>
+                    <span style="font-weight:${mine?800:600}">${t.city} ${t.name}</span>
+                    <span style="text-align:center;color:var(--gold);font-weight:750">${Math.round(this.getTeamOVR(t))}</span>
+                    <span style="text-align:right">${t.w}-${t.l}</span>
+                    <span style="text-align:right;color:var(--muted)">${pct}</span>
+                  </div>`;
+              }).join('')}
+            </div>`;
+        } else if (this.leagueSub === 'roster') {
+          const mt = this.getMyTeam();
+          const pay = this.getTeamPayroll(mt);
+          const { role, mpg } = this.getPlayerRoleAndMinutes();
+          body = `
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">${mt.city} ${mt.name} (${mt.roster.length + 1} Men)</span>
+                <span class="pill ${pay>LUXURY_TAX?'red':'green'}">Payroll $${fmt(pay)}</span>
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:9px">
+                Soft Cap: $${fmt(SALARY_CAP)} • Luxury Tax: $${fmt(LUXURY_TAX)} • Top 10 play rotation minutes
+              </div>
+              <div class="item-list">
+                <div class="row-item alt" style="border-color:rgba(229,192,123,0.45)">
+                  <div class="row-info">
+                    <div class="row-title">${s.player.name} <span class="pill gold">YOU</span></div>
+                    <div class="row-desc">${s.player.pos} • ${s.player.age}y • ${role} (${mpg} MPG) • $${fmt(s.player.contract.annual)}/yr</div>
+                  </div>
+                  <span class="row-lvl" style="font-size:13px;padding:4px 8px">${this.getOVR()}</span>
+                </div>
+                ${mt.roster.map((p, idx) => `
+                  <div class="row-item alt" style="${idx>=9?'opacity:0.65':''}">
+                    <div class="row-info">
+                      <div class="row-title">${idx<5?'★ ':''}${p.name} <span class="pill" style="font-size:9px">${idx<5?'START':(idx<9?'BENCH':'RES')}</span></div>
+                      <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr ${p.gp>0 ? `• ${(p.pts/p.gp).toFixed(1)} PPG` : ''}</div>
+                    </div>
+                    <span style="display:flex;gap:4px"><span class="row-lvl">${p.ovr}</span><span class="row-pot">${p.pot}P</span></span>
+                  </div>`).join('')}
+              </div>
+            </div>`;
+        } else if (this.leagueSub === 'leaders') {
+          const top = this.getAllMVPCandidates().slice(0, 12);
+          body = `
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">NBA MVP Race (${s.seasonYear-1}-${String(s.seasonYear).slice(2)})</span>
+                <span class="pill gold">Top 12</span>
+              </div>
+              ${top.length === 0 ? `<div style="font-size:12px;color:var(--muted)">Sim games to populate league leaders.</div>` : `
+                <div class="item-list">
+                  ${top.map((p, i) => `
+                    <div class="row-item alt" style="${p.isUser?'border-color:var(--gold)':''}">
+                      <div class="row-info">
+                        <div class="row-title"><span style="color:var(--muted)">#${i+1}</span> ${p.name} <span class="pill">${p.team}</span></div>
+                        <div class="row-desc">${p.ppg.toFixed(1)} PPG • ${p.rpg.toFixed(1)} RPG • ${p.apg.toFixed(1)} APG</div>
+                      </div>
+                      <span class="row-lvl">${p.ovr}</span>
+                    </div>`).join('')}
+                </div>`}
+            </div>
+            <div class="card">
+              <div class="card-header"><span class="card-title">League News Feed</span></div>
+              ${s.news.slice(0, 8).map(n => `<div class="hist-row"><span>${n}</span></div>`).join('')}
+            </div>`;
+        } else {
+          // FRONT OFFICE
+          const ovr = this.getOVR();
+          if (!this.hasInfluence()) {
+            body = `
+              <div class="lock-card">
+                <div class="lock-icon">🔒</div>
+                <div class="lock-title">Front Office Access Locked</div>
+                <div class="lock-sub">You start strictly as a player. Build star leverage before the GM listens to your trade input.</div>
+                <div class="req-list">
+                  <div class="req-item"><span>Reach <b>85 OVR</b> (or All-Star selection)</span><span class="pill ${ovr>=85?'green':'gold'}">${ovr}/85</span></div>
+                  <div class="req-item"><span>OR reach <b>Season 4</b> veteran status</span><span class="pill">Yr ${s.seasonNum}/4</span></div>
+                </div>
+                <div style="font-size:11px;color:var(--muted)">Unlocks: <b>Player-GM Trade Machine</b></div>
+              </div>`;
+          } else {
+            const myTeam = this.getMyTeam();
+            const otherTeams = s.league.filter(t => t.id !== myTeam.id);
+            if (!otherTeams.some(t => t.id === this.tradeTargetTeam)) this.tradeTargetTeam = otherTeams[0].id;
+            const target = s.league.find(t => t.id === this.tradeTargetTeam);
+
+            body = `
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">Trade Machine</span>
+                  <span class="pill gold">${2 - s.tradesThisSeason} Left</span>
+                </div>
+                <label class="field-lbl">Trade Partner</label>
+                <select class="select-input" style="margin-bottom:9px" onchange="app.tradeTargetTeam=this.value;app.renderAll()">
+                  ${otherTeams.map(t => `<option value="${t.id}" ${t.id===target.id?'selected':''}>${t.city} ${t.name} (${t.w}-${t.l} • ${Math.round(this.getTeamOVR(t))} OVR)</option>`).join('')}
+                </select>
+                <label class="field-lbl">Offer Teammate</label>
+                <select class="select-input" id="tr-my-player" style="margin-bottom:9px">
+                  ${myTeam.roster.map(p => `<option value="${p.id}">${p.name} (${p.pos} • ${p.ovr}/${p.pot}P • ${p.age}y)</option>`).join('')}
+                </select>
+                <label class="field-lbl">Acquire Player</label>
+                <select class="select-input" id="tr-target-player" style="margin-bottom:11px">
+                  ${target.roster.map(p => `<option value="${p.id}">${p.name} (${p.pos} • ${p.ovr}/${p.pot}P • ${p.age}y)</option>`).join('')}
+                </select>
+                <button class="full-btn" onclick="app.proposeTrade('${target.id}', document.getElementById('tr-target-player').value, document.getElementById('tr-my-player').value)">Propose Trade to GM</button>
+              </div>
+
+              ${this.hasFullControl() ? `
+                <div class="card">
+                  <div class="card-header"><span class="card-title">Ownership & Franchise Staff</span><span class="pill green">Full Control</span></div>
+                  <div class="item-list">
+                    ${[
+                      {k:'coach', n:'Head Coach & Tactics', d:'Boosts Team OVR & Playoff win rate'},
+                      {k:'analytics', n:'Player Dev & Analytics', d:'+15% Training XP earned per game'},
+                      {k:'medical', n:'Performance & Bio-Lab', d:'+10% Training XP & consistency'}
+                    ].map(st => {
+                      const cost = this.getStaffCost(st.k);
+                      return `
+                        <div class="row-item alt">
+                          <div class="row-info">
+                            <div class="row-title">${st.n} <span class="row-lvl">Lv.${s.staff[st.k]}</span></div>
+                            <div class="row-desc">${st.d}</div>
+                          </div>
+                          <button class="buy-btn" onclick="app.buyStaff('${st.k}')" ${s.cash<cost?'disabled':''}>$${fmt(cost)}</button>
+                        </div>`;
+                    }).join('')}
+                  </div>
+                </div>` : `
+                <div class="lock-card" style="padding:14px">
+                  <div style="font-size:13px;font-weight:800;margin-bottom:4px">🏛️ Minority Ownership Locked</div>
+                  <div style="font-size:11px;color:var(--muted)">Win <b>1 NBA Ring</b> OR hit <b>90 OVR + $25M Cash</b> to unlock Franchise Staff & Coaching upgrades.</div>
+                </div>`}
+            `;
+          }
+        }
+        return subBar + body;
+      },
+
+      renderBrand() {
+        const s = this.state, b = s.brand, ovr = this.getOVR();
+        if (!b.unlocked) {
+          const okOvr = ovr >= 80, okFans = s.fans >= 150000, okCash = s.cash >= 250000;
+          return `
+            <div class="lock-card">
+              <div class="lock-icon">🧥</div>
+              <div class="lock-title">Independent Fashion Label Locked</div>
+              <div class="lock-sub">Establish yourself in the NBA first. Once you have the clout and startup capital, launch your own clothing house.</div>
+              <div class="req-list">
+                <div class="req-item"><span>Player Rating ≥ 80 OVR</span><span class="pill ${okOvr?'green':'gold'}">${ovr} / 80</span></div>
+                <div class="req-item"><span>Fanbase ≥ 150K Fans</span><span class="pill ${okFans?'green':'gold'}">${fmt(s.fans)} / 150K</span></div>
+                <div class="req-item"><span>Startup Capital: $250K</span><span class="pill ${okCash?'green':'gold'}">$${fmt(s.cash)} / $250K</span></div>
+              </div>
+              <label class="field-lbl" style="text-align:left">Label Name</label>
+              <input class="text-input" id="brand-launch-name" value="${b.name}" maxlength="22" style="margin-bottom:10px" />
+              <button class="full-btn" onclick="app.unlockBrand()" ${(okOvr&&okFans&&okCash)?'':'disabled'}>Launch Fashion Label ($250K)</button>
+            </div>`;
+        }
+
+        const priceMult = this.getBrandPriceMult();
+        const flagshipPay = this.getFlagshipPerGame();
+        let dropSection = '';
+        if (b.activeDrop) {
+          const d = b.activeDrop;
+          dropSection = `
+            <div class="card" style="border-color:rgba(167,139,250,0.45)">
+              <div class="card-header"><span class="pill accent">LIVE DROP</span><span style="font-size:12px;color:var(--green);font-weight:750">$${fmt(d.price * priceMult)} / unit</span></div>
+              <div style="font-size:14px;font-weight:800;margin-bottom:4px">${d.name}</div>
+              <div style="font-size:12px;color:var(--muted)">${d.sold} / ${d.units} units sold (advances per simulated game)</div>
+              <div class="progress-track" style="height:8px"><div class="progress-fill green" style="width:${(d.sold/d.units)*100}%"></div></div>
+              <div style="font-size:11px;color:var(--muted)">Sellout bonus: +20% profit & +${fmt(d.hypeGain)} fans</div>
+            </div>`;
+        } else {
+          dropSection = `
+            <div class="card">
+              <div class="card-header"><span class="card-title">Launch New Drop</span><span class="pill gold">${b.totalSoldOut} Sold Outs</span></div>
+              <div class="item-list">
+                ${BRAND_DROPS.map(d => {
+                  const est = Math.floor(d.units * d.price * priceMult * 1.2);
+                  const locked = s.cash < d.launchCost || s.fans < d.reqFans;
+                  return `
+                    <div class="row-item alt">
+                      <div class="row-info">
+                        <div class="row-title">${d.name}</div>
+                        <div class="row-desc">Est. Rev: <b style="color:var(--green)">$${fmt(est)}</b> • Req: ${fmt(d.reqFans)} fans</div>
+                      </div>
+                      <button class="buy-btn gold-btn" onclick="app.launchDrop('${d.id}')" ${locked?'disabled':''}>$${fmt(d.launchCost)}</button>
+                    </div>`;
+                }).join('')}
+              </div>
+            </div>`;
+        }
+
+        const ups = [
+          { k:'design', n:'Creative Direction', d:`Boosts retail pricing (${priceMult.toFixed(1)}x mult)` },
+          { k:'supply', n:'Atelier & Supply Chain', d:'Faster drop sell-through per game' },
+          { k:'editorial', n:'Editorial & Runway', d:'Multiplies fanbase & cultural buzz' },
+          { k:'flagships', n:'Flagship Stores (NY / Milan / Tokyo)', d:`Passive revenue: +$${fmt(flagshipPay)}/game + offline` }
+        ];
+
+        return `
+          <div class="card">
+            <div class="card-header" style="margin-bottom:4px"><span class="card-title">Fashion Empire</span><span class="pill green">Val: $${fmt(this.getBrandValuation())}</span></div>
+            <div style="font-size:20px;font-weight:900;letter-spacing:0.05em">${b.name}</div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:3px">Lifetime Revenue: <b style="color:var(--text)">$${fmt(b.totalRevenue)}</b> • Flagships: <b style="color:var(--gold)">${b.flagships}</b></div>
+          </div>
+          ${dropSection}
+          <div class="card">
+            <div class="card-header"><span class="card-title">Brand Infrastructure</span></div>
+            <div class="item-list">
+              ${ups.map(u => {
+                const cost = this.getBrandUpgradeCost(u.k);
+                return `
+                  <div class="row-item alt">
+                    <div class="row-info">
+                      <div class="row-title">${u.n} <span class="row-lvl">Lv.${b[u.k]}</span></div>
+                      <div class="row-desc">${u.d}</div>
+                    </div>
+                    <button class="buy-btn" onclick="app.buyBrandUpgrade('${u.k}')" ${s.cash<cost?'disabled':''}>$${fmt(cost)}</button>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+      },
+
+      renderDeals() {
+        const s = this.state, ovr = this.getOVR(), c = s.player.contract;
+        const sponsorInc = SPONSORS.filter(x => s.sponsors.includes(x.id)).reduce((a, x) => a + x.perGame, 0);
+
+        return `
+          <div class="card">
+            <div class="card-header"><span class="card-title">Active NBA Contract</span><span class="pill gold">${c.yearsLeft} yr(s) left</span></div>
+            <div style="font-size:16px;font-weight:850;color:var(--green)">$${fmt(c.annual)} / year</div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:3px">${c.role} with ${this.getMyTeam().city} ${this.getMyTeam().name}</div>
+          </div>
+          <div class="card">
+            <div class="card-header"><span class="card-title">Endorsements</span><span class="pill green">+$${fmt(sponsorInc)}/game</span></div>
+            <div class="item-list">
+              ${SPONSORS.map(sp => {
+                const owned = s.sponsors.includes(sp.id);
+                const locked = ovr < sp.reqOvr || s.fans < sp.reqFans;
+                return `
+                  <div class="row-item alt">
+                    <div class="row-info">
+                      <div class="row-title">${sp.name}</div>
+                      <div class="row-desc">${sp.desc}<br>+$${fmt(sp.perGame)}/G • Bonus $${fmt(sp.bonus)} • Req: <b>${sp.reqOvr} OVR</b>, <b>${fmt(sp.reqFans)} fans</b></div>
+                    </div>
+                    ${owned
+                      ? `<button class="buy-btn owned" disabled>SIGNED</button>`
+                      : `<button class="buy-btn gold-btn" onclick="app.signSponsor('${sp.id}')" ${locked?'disabled':''}>Sign</button>`}
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+      },
+
+      renderLegacy() {
+        const s = this.state, cs = s.player.careerStats, g = Math.max(1, cs.gp);
+        const nat = this.getCountry(s.player.nat);
+        const bFx = getAllBadgeEffects(s.player.attrs);
+
+        return `
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Trophy Case & Medals</span>
+              <span class="pill gold">${cs.gp} NBA Games</span>
+            </div>
+            <div class="trophy-grid" style="margin-bottom:6px">
+              <div class="trophy-box"><div class="trophy-val">${cs.rings}</div><div class="trophy-lbl">NBA RINGS</div></div>
+              <div class="trophy-box"><div class="trophy-val">${cs.mvps}</div><div class="trophy-lbl">NBA MVPs</div></div>
+              <div class="trophy-box"><div class="trophy-val">${cs.allNba}</div><div class="trophy-lbl">ALL-NBA</div></div>
+              <div class="trophy-box"><div class="trophy-val">${cs.allStars}</div><div class="trophy-lbl">ALL-STAR</div></div>
+            </div>
+            <div class="trophy-grid">
+              <div class="trophy-box"><div class="trophy-val">${cs.fibaGold}</div><div class="trophy-lbl">${nat.flag} GOLD</div></div>
+              <div class="trophy-box"><div class="trophy-val">${cs.fibaMedals}</div><div class="trophy-lbl">MEDALS</div></div>
+              <div class="trophy-box"><div class="trophy-val">${cs.fibaMvp}</div><div class="trophy-lbl">FIBA MVP</div></div>
+              <div class="trophy-box"><div class="trophy-val">${bFx.legendCount}</div><div class="trophy-lbl">LEGEND BDG</div></div>
+            </div>
+            <div style="font-size:12px;color:var(--muted);text-align:center;margin-top:10px">
+              Career Averages: <b style="color:var(--text)">${(cs.pts/g).toFixed(1)} PPG • ${(cs.reb/g).toFixed(1)} RPG • ${(cs.ast/g).toFixed(1)} APG</b> (${fmt(cs.pts)} pts)
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><span class="card-title">Season History</span></div>
+            ${s.history.length === 0
+              ? `<div style="font-size:12px;color:var(--muted)">Complete your first NBA season to log history here.</div>`
+              : s.history.map(h => `
+                  <div class="hist-row">
+                    <span><b>${h.year}</b> ${h.team} (${h.record}) • ${h.ovr} OVR</span>
+                    <span style="color:var(--gold);text-align:right">${h.ppg}/${h.rpg}/${h.apg} • ${h.result}</span>
+                  </div>`).join('')}
+          </div>
+
+          <div class="card">
+            <div class="card-header"><span class="card-title">Save Backup & New Career</span></div>
+            <div class="btn-row" style="margin-bottom:8px">
+              <button class="sec-btn" onclick="app.openExport()">Export Save</button>
+              <button class="sec-btn" onclick="app.openImport()">Import Save</button>
+            </div>
+            <button class="sec-btn danger" style="width:100%" onclick="app.confirmNewCareer()">Start New Career</button>
+          </div>`;
+      },
+
+      // SAVE EXPORT / IMPORT & MODALS
+      openExport() {
+        this.save();
+        const code = btoa(unescape(encodeURIComponent(JSON.stringify(this.state))));
+        this.openModal(
+          'Export Save Code',
+          'Copy and store this text safely:',
+          `<textarea class="modal-textarea" id="exp-area" readonly>${code}</textarea>
+           <div class="btn-row">
+             <button class="sec-btn" onclick="app.closeModal()">Close</button>
+             <button class="full-btn" onclick="app.copyExport()">Copy</button>
+           </div>`
+        );
+      },
+
+      copyExport() {
+        const el = document.getElementById('exp-area');
+        el.select(); document.execCommand('copy');
+        this.toast('Save code copied!');
+      },
+
+      openImport() {
+        this.openModal(
+          'Import Save Code',
+          'Paste your exported v3 save string below:',
+          `<textarea class="modal-textarea" id="imp-area" placeholder="Paste code here..."></textarea>
+           <div class="btn-row">
+             <button class="sec-btn" onclick="app.closeModal()">Cancel</button>
+             <button class="full-btn" onclick="app.doImport()">Load Save</button>
+           </div>`
+        );
+      },
+
+      doImport() {
+        try {
+          const parsed = JSON.parse(decodeURIComponent(escape(atob(document.getElementById('imp-area').value.trim()))));
+          if (!parsed || !parsed.player || !parsed.league) throw new Error();
+          localStorage.setItem(SAVE_KEY, JSON.stringify(parsed));
+          this.load(); this.closeModal(); this.renderAll();
+          this.toast('Save imported!');
+        } catch (e) { this.toast('Invalid save code.'); }
+      },
+
+      confirmNewCareer() {
+        this.openModal(
+          'Start New Career?',
+          'This erases your current save and opens the Player Creator.',
+          `<div class="btn-row">
+             <button class="sec-btn" onclick="app.closeModal()">Cancel</button>
+             <button class="sec-btn danger" onclick="localStorage.removeItem('${SAVE_KEY}');app.closeModal();document.getElementById('creator-screen').classList.add('open');creator.render()">Reset & Create</button>
+           </div>`
+        );
+      },
+
+      openModal(titleHtml, bodyHtml, footerHtml) {
+        document.getElementById('modal-box').innerHTML = `
+          <div class="modal-title">${titleHtml}</div>
+          <div class="modal-body">${bodyHtml}</div>
+          ${footerHtml}
+        `;
+        document.getElementById('modal-bg').classList.add('open');
+      },
+
+      closeModal() { document.getElementById('modal-bg').classList.remove('open'); },
+
+      toast(msg) {
+        const wrap = document.getElementById('toast-wrap');
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        wrap.appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+      }
+    };
+
+    window.app = app;
+    window.creator = creator;
+    app.init();
+  </script>
+</body>
+</html>
