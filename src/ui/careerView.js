@@ -38,6 +38,7 @@ import {
   renderBadgeShieldSvg,
   renderInjuryBadge
 } from './icons.js';
+import { renderTransactionsHub, renderSignFreeAgentsCard } from './transactionsView.js';
 
 const ATTR_DISPLAY_ORDER = ['finishing', 'shooting', 'playmaking', 'perimDef', 'intDef', 'athleticism'];
 
@@ -236,11 +237,15 @@ function renderPlayInView(state, lastBox) {
     </div>`;
 }
 
-function renderOffseasonView(state) {
+function renderOffseasonView(state, ui = {}) {
   const os = state.offseason;
   const p = state.player;
   const c = getCountry(p.nat);
   const ovr = getPlayerOVR(state);
+
+  if (os.step === 'recap') {
+    return renderTransactionsHub(state, ui, { isOffseasonRecap: true });
+  }
 
   if (os.step === 'fiba_invite') {
     const cleanAwards = (os.awardsWon || []).map((a) => a.replace(/[^\x20-\x7E]/g, '').trim()).filter(Boolean);
@@ -311,7 +316,7 @@ function renderOffseasonView(state) {
             <button type="button" class="full-btn blue" id="btn-fiba-next" data-action="sim-fiba" data-rest="false">${icon('play', 14)} Sim Next Game</button>
             <button type="button" class="sec-btn" id="btn-fiba-all" data-action="sim-fiba" data-rest="true">Sim Tournament</button>
           </div>` : `
-          <button type="button" class="full-btn" id="btn-fiba-continue" data-action="proceed-draft">Continue to Draft & Free Agency</button>`}
+          <button type="button" class="full-btn" id="btn-fiba-continue" data-action="proceed-draft">Continue to Draft &amp; Free Agency</button>`}
       </div>
 
       <div class="card">
@@ -327,10 +332,11 @@ function renderOffseasonView(state) {
       </div>`;
   }
 
-  // Step: draft_fa
+  // Step: draft_fa (NBA Draft + Interactive User Free Agency + GM Free Agent Signing)
   const allPicks = os.draftClass || [];
   const topLottery = allPicks.slice(0, 10);
   const myTeamPicks = allPicks.filter((d) => d.ownerTeamId === p.teamId);
+  const termMode = ui.faTermMode === 'proveit' ? 'proveit' : 'max';
 
   return `
     ${os.fibaSummary ? `
@@ -338,6 +344,64 @@ function renderOffseasonView(state) {
         <div class="card-title" style="margin-bottom:5px">${icon('globe', 13)} Summer International Report</div>
         <div style="font-size:13px;color:#FFFFFF;line-height:1.45">${escapeHtml(os.fibaSummary.replace(/[^\x20-\x7E]/g, '').trim())}</div>
       </div>` : ''}
+
+    ${os.needsContract && !os.signed ? `
+      <div class="card hero-card" id="user-fa-offers-card">
+        <div class="card-header">
+          <span class="card-title">${icon('deals', 13)} NBA Free Agency • Your Offers</span>
+          <span class="pill sm accent">Contract Expired</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:10px">
+          Compare team tiers, star teammates, cap space, and promised roles. Toggle between <b style="color:#FFFFFF">Max Years</b> or a short <b style="color:var(--lime)">1+1 Prove-It (+4% AAV)</b> deal.
+        </div>
+        <div class="subtabs" style="margin-bottom:12px">
+          <button type="button" class="subtab-btn ${termMode === 'max' ? 'active' : ''}" id="btn-fa-term-max" data-action="set-fa-term-mode" data-mode="max">Max Years (Security)</button>
+          <button type="button" class="subtab-btn ${termMode === 'proveit' ? 'active' : ''}" id="btn-fa-term-proveit" data-action="set-fa-term-mode" data-mode="proveit">1+1 Prove-It (+4% AAV)</button>
+        </div>
+        <div class="item-list">
+          ${os.offers.map((o, i) => {
+            const dispYears = termMode === 'proveit' ? (o.proveItYears || 2) : o.years;
+            const dispAnnual = termMode === 'proveit' ? (o.proveItAnnual || o.annual) : o.annual;
+            return `
+            <div class="fa-offer-card">
+              <div class="fa-offer-top">
+                <div style="min-width:0">
+                  <div class="row-title">
+                    ${escapeHtml(o.teamName)}
+                    <span class="pill sm ${o.tierTone || 'blue'}">${escapeHtml(o.tier || 'Playoff Team')}</span>
+                    ${o.isIncumbent
+                      ? '<span class="pill sm gold">Bird Rights</span>'
+                      : (o.capTag ? `<span class="pill sm green">${escapeHtml(o.capTag)}</span>` : '')}
+                  </div>
+                  <div class="row-desc" style="margin-top:3px">
+                    OVR <b style="color:#FFFFFF">${o.teamOvr}</b>${o.record ? ` (${escapeHtml(o.record)})` : ''} • Role: <b style="color:var(--sky)">${escapeHtml(o.promisedRole || 'Starter')}</b>
+                  </div>
+                  ${o.starTeammates ? `<div class="row-desc" style="margin-top:2px">Core: <b style="color:var(--text-2)">${escapeHtml(o.starTeammates)}</b></div>` : ''}
+                </div>
+                <button type="button" class="buy-btn lime-btn" data-action="accept-offer" data-idx="${i}" data-term-mode="${termMode}">Sign</button>
+              </div>
+              <div class="fa-offer-bottom">
+                <span>${termMode === 'proveit' ? '1+1 Prove-It (2 yrs)' : `${dispYears} Years Guaranteed`}</span>
+                <span style="font-family:var(--font-rounded);font-weight:900;color:var(--green)">$${fmt(dispAnnual)}/yr</span>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>` : `
+      <div class="card hero-card">
+        <div class="card-header">
+          <span class="card-title">${icon('sparkles', 13)} ${state.seasonYear} Offseason Free Agency</span>
+          <span class="pill sm green">${p.contract.yearsLeft} yr(s) left</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;line-height:1.45">
+          AI franchises completed Wave 1 signings &amp; offseason blockbuster trades. Pitch available Free Agents below (if GM power is unlocked), then finalize the market to view the <b style="color:#FFFFFF">Top 10 League Moves</b>!
+        </div>
+        <button type="button" class="full-btn" id="btn-offseason-recap" data-action="finalize-offseason-recap">
+          Finalize Free Agency &amp; View Offseason Recap
+        </button>
+      </div>`}
+
+    ${renderSignFreeAgentsCard(state, ui)}
 
     ${myTeamPicks.length > 0 ? `
       <div class="card">
@@ -354,7 +418,7 @@ function renderOffseasonView(state) {
                   ${escapeHtml(d.player.name)}
                   ${d.viaTrade ? `<span class="pill sm blue">via ${d.origTeamId}</span>` : ''}
                 </div>
-                <div class="row-desc">${d.player.pos} • Round ${d.round} • Age 19 • ${escapeHtml(d.ownerTeamName)}</div>
+                <div class="row-desc">${d.player.pos} • Round ${d.round} • Age 19 • 4yr Rookie Scale</div>
               </div>
               <span style="display:flex;gap:4px"><span class="ovr-chip">${d.player.ovr}</span><span class="pot-chip">${d.player.pot}P</span></span>
             </div>`).join('')}
@@ -382,40 +446,7 @@ function renderOffseasonView(state) {
               <span style="display:flex;gap:4px"><span class="ovr-chip">${d.player.ovr}</span><span class="pot-chip">${d.player.pot}P</span></span>
             </div>`).join('')}
         </div>
-      </div>` : ''}
-
-    ${os.needsContract && !os.signed ? `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">Free Agency • Choose Your Deal</span>
-          <span class="pill sm accent">Contract Expired</span>
-        </div>
-        <div class="item-list">
-          ${os.offers.map((o, i) => `
-            <div class="row-item">
-              <div class="row-info">
-                <div class="row-title">
-                  ${escapeHtml(o.teamName)}
-                  ${o.isIncumbent
-                    ? '<span class="pill sm gold">Bird Rights</span>'
-                    : (o.capTag ? `<span class="pill sm green">${escapeHtml(o.capTag)}</span>` : '')}
-                </div>
-                <div class="row-desc">Team OVR <b style="color:#FFFFFF">${o.teamOvr}</b> • ${o.years} yrs • <b style="color:var(--green)">$${fmt(o.annual)}/yr</b></div>
-              </div>
-              <button type="button" class="buy-btn lime-btn" data-action="accept-offer" data-idx="${i}">Sign</button>
-            </div>`).join('')}
-        </div>
-      </div>` : `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">Tip-Off ${state.seasonYear}-${String(state.seasonYear + 1).slice(2)}</span>
-          <span class="pill sm green">${p.contract.yearsLeft} yr(s) left</span>
-        </div>
-        <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;line-height:1.45">
-          All 30 franchises will process NBA 2K-style progression, Second Apron Free Agency movement, drafted rookies, and fresh 3-year draft picks.
-        </div>
-        <button type="button" class="full-btn" id="btn-start-next-season" data-action="start-next-season">Start Next NBA Season</button>
-      </div>`}`;
+      </div>` : ''}`;
 }
 
 export function renderAttributesCard(state) {
@@ -618,7 +649,7 @@ export function renderSkillsNestedView(state, ui) {
 
 export function renderCareerView(state, ui) {
   if (state.phase === 'offseason' && state.offseason) {
-    return renderOffseasonView(state);
+    return renderOffseasonView(state, ui);
   }
 
   const p = state.player;

@@ -30,11 +30,12 @@ import {
   ARENA_RIGHTS_MIN_OVR,
   ARENA_RIGHTS_COST
 } from '../engine/arenaEngine.js';
+import { getTop10Moves } from '../engine/freeAgencyEngine.js';
 import { icon, ATTR_COLORS } from './icons.js';
 
 /**
  * Data-driven Navigation Registry.
- * Upcoming modules (e.g. Scouting & Draft, Transactions) can be added here
+ * Upcoming modules (e.g. Scouting & Draft) can be added here
  * with zero boilerplate and zero dead buttons.
  */
 export const NAV_SECTIONS = [
@@ -121,6 +122,31 @@ export const NAV_SECTIONS = [
             text: `${pct}% Fill`,
             tone: pct >= 90 ? 'green' : (pct >= 70 ? 'accent' : 'red')
           };
+        }
+      },
+      {
+        id: 'fo-transactions',
+        label: 'League Transactions',
+        icon: 'sparkles',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['Front Office', 'Transactions'],
+        getBadge: (s) => {
+          const { moves } = getTop10Moves(s);
+          return moves.length > 0 ? { text: `Top ${moves.length}`, tone: 'lime' } : null;
+        }
+      },
+      {
+        id: 'fo-freeagency',
+        label: 'Sign Free Agents',
+        icon: 'deals',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['Front Office', 'Free Agency'],
+        getBadge: (s) => {
+          const poolCount = (s.freeAgencyPool || []).length;
+          if (!hasInfluence(s)) return { text: 'Locked', tone: '' };
+          return poolCount > 0 ? { text: `${poolCount} Pool`, tone: 'green' } : { text: 'Open', tone: '' };
         }
       },
       {
@@ -345,7 +371,7 @@ export function renderSystemSettingsView(state) {
     <div class="card hero-card">
       <div class="card-header">
         <span class="card-title">${icon('settings', 13)} Dynasty & Career Profile</span>
-        <span class="pill sm lime">v4.8</span>
+        <span class="pill sm lime">v4.9</span>
       </div>
       <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">
         ${escapeHtml(p.name)} #${escapeHtml(p.jersey)} ${nat.flag}

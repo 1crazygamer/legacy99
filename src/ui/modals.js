@@ -426,7 +426,7 @@ export function openTeamInspectorModal(state, teamId) {
               ${escapeHtml(p.name)}
               ${injured ? renderInjuryBadge(p.injury, true) : ''}
             </div>
-            <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr${injured ? ` • ${escapeHtml(p.injury.name)}` : ''}</div>
+            <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr (${p.yearsLeft || 1}yr)${injured ? ` • ${escapeHtml(p.injury.name)}` : ''}</div>
           </div>
           <span style="display:flex;gap:4px;align-items:center">
             <span class="ovr-chip">${p.ovr}</span>

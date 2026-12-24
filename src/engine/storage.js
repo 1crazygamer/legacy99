@@ -4,6 +4,7 @@ import { spawnSponsorOffer } from './simEngine.js';
 import { ensureChemistryRivalryState, ensureNextOpponent } from './chemistryRivalry.js';
 import { ensureInjuryState } from './injuryEngine.js';
 import { ensureArenaState } from './arenaEngine.js';
+import { ensureTransactionsAndFAState, deduplicateLeagueRosters } from './freeAgencyEngine.js';
 
 export const SAVE_KEY = 'legacy99_v4_save';
 export const LEGACY_V3_KEY = 'legacy99_v3_save';
@@ -66,11 +67,13 @@ export function migrateState(raw) {
   if (!Array.isArray(s.history)) s.history = [];
   if (!Array.isArray(s.news)) s.news = [];
 
-  // Safely default v4.6 Chemistry/Rivalries, v4.7 Injuries, and v4.8 Arena Ticketing
+  // Safely default v4.6 Chemistry/Rivalries, v4.7 Injuries, v4.8 Arena, and v4.9 Free Agency & Transactions
   ensureChemistryRivalryState(s);
   ensureNextOpponent(s);
   ensureInjuryState(s);
   ensureArenaState(s);
+  ensureTransactionsAndFAState(s);
+  deduplicateLeagueRosters(s);
 
   // Clamp staff & brand infrastructure to realistic max levels (prevents legacy infinite-farm saves)
   s.staff = {

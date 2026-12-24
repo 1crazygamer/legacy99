@@ -43,6 +43,7 @@ import {
   declineFiba,
   simFibaGame,
   proceedToDraftAndFA,
+  proceedToOffseasonRecap,
   acceptContractOffer,
   startNextSeason
 } from './engine/seasonFlow.js';
@@ -63,6 +64,7 @@ import {
   applyArenaPricingPreset,
   acquireArenaTicketingRights
 } from './engine/arenaEngine.js';
+import { pitchFreeAgent } from './engine/freeAgencyEngine.js';
 import { createPlayerCreator } from './ui/creator.js';
 import {
   renderCareerView,
@@ -78,6 +80,7 @@ import {
   renderInjuryReportView
 } from './ui/leagueView.js';
 import { renderArenaView } from './ui/arenaView.js';
+import { renderTransactionsHub, renderSignFreeAgentsCard } from './ui/transactionsView.js';
 import { renderBusinessView, renderLegacyView } from './ui/brandDealsView.js';
 import {
   findNavRoute,
@@ -97,7 +100,7 @@ import {
   openImportModal,
   openNewCareerModal,
   openOfflineEarningsModal
-} from './ui/modals.js?v=48';
+} from './ui/modals.js?v=49';
 import { getTeamTheme } from './ui/icons.js';
 
 let state = null;
@@ -108,6 +111,11 @@ const ui = {
   leagueSub: 'standings',
   businessSub: 'deals',
   skillsSub: 'train',
+  txSub: 'top10',
+  faTermMode: 'max',
+  faTargetId: '',
+  faOfferPreset: 'market',
+  faOfferYears: 0,
   nestedRoute: null,
   drawerOpen: false,
   standingsConf: 'West',
@@ -262,6 +270,8 @@ function renderNestedView(routeId) {
     case 'player-duo': return renderDuoWorkoutCard(state, ui);
     case 'fo-rotation': return renderRotationTacticsView(state);
     case 'fo-arena': return renderArenaView(state, ui);
+    case 'fo-transactions': return renderTransactionsHub(state, ui);
+    case 'fo-freeagency': return renderSignFreeAgentsCard(state, ui);
     case 'fo-injuries': return renderInjuryReportView(state);
     case 'fo-trade': return renderTradeMachineCard(state, ui);
     case 'fo-staff': return renderStaffCard(state);
@@ -358,6 +368,11 @@ const creator = createPlayerCreator((cfg) => {
   ui.leagueSub = 'standings';
   ui.businessSub = 'deals';
   ui.skillsSub = 'train';
+  ui.txSub = 'top10';
+  ui.faTermMode = 'max';
+  ui.faTargetId = '';
+  ui.faOfferPreset = 'market';
+  ui.faOfferYears = 0;
   ui.nestedRoute = null;
   ui.duoPartnerId = '';
   closeNavDrawer();
@@ -431,6 +446,48 @@ function handleAction(btn) {
       renderAll();
       break;
 
+    case 'set-tx-sub':
+      ui.txSub = btn.dataset.sub === 'myteam' ? 'myteam' : 'top10';
+      renderAll();
+      break;
+
+    case 'set-fa-term-mode':
+      ui.faTermMode = btn.dataset.mode === 'proveit' ? 'proveit' : 'max';
+      renderAll();
+      break;
+
+    case 'select-fa-target':
+      ui.faTargetId = btn.dataset.faId || '';
+      ui.faOfferYears = 0;
+      renderAll();
+      break;
+
+    case 'set-fa-preset':
+      ui.faOfferPreset = btn.dataset.preset || 'market';
+      renderAll();
+      break;
+
+    case 'set-fa-years':
+      ui.faOfferYears = Number(btn.dataset.years) || 2;
+      renderAll();
+      break;
+
+    case 'pitch-free-agent': {
+      const faId = btn.dataset.faId;
+      const offer = Number(btn.dataset.offer);
+      const yrs = Number(btn.dataset.years);
+      const res = pitchFreeAgent(state, faId, offer, yrs, hooks);
+      toast(res.message);
+      if (res.ok) {
+        if (res.accepted) {
+          ui.faTargetId = '';
+          ui.faOfferYears = 0;
+        }
+        commitAndRender();
+      }
+      break;
+    }
+
     case 'set-standings-conf':
       ui.standingsConf = btn.dataset.conf;
       renderAll();
@@ -494,14 +551,23 @@ function handleAction(btn) {
       break;
 
     case 'proceed-draft':
-      proceedToDraftAndFA(state);
+      proceedToDraftAndFA(state, hooks);
       commitAndRender();
       break;
 
-    case 'accept-offer':
-      if (acceptContractOffer(state, Number(btn.dataset.idx), hooks)) {
+    case 'accept-offer': {
+      const termMode = btn.dataset.termMode || ui.faTermMode || 'max';
+      if (acceptContractOffer(state, Number(btn.dataset.idx), hooks, termMode)) {
         ui.standingsConf = getMyTeam(state).conf;
         clearTradeSelection();
+        commitAndRender();
+      }
+      break;
+    }
+
+    case 'finalize-offseason-recap':
+      if (proceedToOffseasonRecap(state, hooks)) {
+        ui.txSub = 'top10';
         commitAndRender();
       }
       break;
@@ -510,6 +576,10 @@ function handleAction(btn) {
       if (startNextSeason(state, hooks)) {
         ui.allStarTab = null;
         ui.duoPartnerId = '';
+        ui.faTermMode = 'max';
+        ui.faTargetId = '';
+        ui.faOfferPreset = 'market';
+        ui.faOfferYears = 0;
         clearTradeSelection();
         saveState(state);
         setTab('career');

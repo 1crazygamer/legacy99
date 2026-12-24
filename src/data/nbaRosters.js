@@ -1,6 +1,9 @@
 export const SALARY_CAP = 155000000;
 export const LUXURY_TAX = 188000000;
 export const SECOND_APRON = 215000000;
+export const MLE_FULL = 12800000;
+export const MLE_TAX = 5200000;
+export const VET_MIN = 2800000;
 
 export const FIRST_NAMES = [
   'Marcus', 'Jaden', 'Trey', 'Kaleb', 'Darius', 'Isaiah', 'Caleb', 'Nolan', 'Bryce', 'Xavier',
@@ -538,6 +541,21 @@ export function createTeamPicks(teamId, startYear, numYears = 3) {
   return picks;
 }
 
+function calcInitialYearsLeft(name, ovr, age, idx = 0) {
+  let hash = idx * 17;
+  const key = String(name || 'p');
+  for (let i = 0; i < key.length; i++) {
+    hash = ((hash * 31) + key.charCodeAt(i)) | 0;
+  }
+  const b = Math.abs(hash) % 100;
+  if (age <= 20) return b < 25 ? 3 : 4;
+  if (age <= 22) return b < 22 ? 1 : (b < 62 ? 2 : 3);
+  if (ovr >= 88) return b < 24 ? 1 : (b < 52 ? 2 : (b < 80 ? 3 : 4));
+  if (ovr >= 80) return b < 30 ? 1 : (b < 62 ? 2 : (b < 88 ? 3 : 4));
+  if (age >= 33) return b < 58 ? 1 : 2;
+  return b < 38 ? 1 : (b < 76 ? 2 : 3);
+}
+
 export function makeBenchPlayer(teamId, pos, tierIdx, usedNames) {
   let name = '';
   for (let tries = 0; tries < 25; tries++) {
@@ -562,6 +580,7 @@ export function makeBenchPlayer(teamId, pos, tierIdx, usedNames) {
     age,
     nat: natPool[Math.floor(Math.random() * natPool.length)],
     salary: estimateSalary(ovr, age),
+    yearsLeft: calcInitialYearsLeft(name, ovr, age, tierIdx),
     duoDevXp: 0,
     duoWorkouts: 0,
     gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0
@@ -578,6 +597,7 @@ export function hydrateSeedPlayer(teamId, p, idx) {
     age: p.a,
     nat: p.nat || 'USA',
     salary: estimateSalary(p.o, p.a),
+    yearsLeft: calcInitialYearsLeft(p.n, p.o, p.a, idx),
     duoDevXp: 0,
     duoWorkouts: 0,
     gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0

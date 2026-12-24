@@ -12,6 +12,7 @@ import {
 } from './simEngine.js';
 import { getChemistryProfile, adjustChemistry } from './chemistryRivalry.js';
 import { isPlayerInjured, isUserSittingOut, getInjuryTradeDiscount } from './injuryEngine.js';
+import { recordTradeTransactions, deduplicateLeagueRosters } from './freeAgencyEngine.js';
 
 export const MAX_TRADES_PER_SEASON = 2;
 export const DUO_WORKOUT_COOLDOWN = 10;
@@ -223,6 +224,18 @@ export function executeTrade(state, proposal, addNews) {
   state.tradesThisSeason++;
   const tradeChemDrop = evalRes.myPlayers.length === 0 ? 1.5 : Math.min(6, 3 + evalRes.myPlayers.length);
   adjustChemistry(state, -tradeChemDrop, 'Mid-Season Trade');
+
+  recordTradeTransactions(
+    state,
+    myTeam,
+    otherTeam,
+    evalRes.myPlayers,
+    evalRes.myPicks,
+    evalRes.otPlayers,
+    evalRes.otPicks,
+    state.phase === 'offseason' ? 'Offseason' : 'Regular'
+  );
+  deduplicateLeagueRosters(state);
 
   const sentDesc = [
     ...evalRes.myPlayers.map((p) => p.name),

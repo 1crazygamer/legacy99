@@ -32,6 +32,15 @@ import {
   recordFranchiseChampionshipBanner,
   resetSeasonArenaCounters
 } from './arenaEngine.js';
+import {
+  TRADE_DEADLINE_DAY,
+  openOffseasonFreeAgency,
+  finalizeOffseasonFreeAgency,
+  runTradeDeadlineActivity,
+  recordTransaction,
+  getTeamStatusProfile,
+  deduplicateLeagueRosters
+} from './freeAgencyEngine.js';
 
 export const ALL_STAR_GAME_DAY = 45;
 
@@ -97,6 +106,11 @@ export function createInitialState(cfg) {
     tradesThisSeason: 0,
     duoWorkoutCooldown: 0,
     seasonInjuriesCount: 0,
+    transactions: [],
+    freeAgencyPool: [],
+    deadlineDone: false,
+    mleUsedThisSeason: false,
+    lastTransactionsYear: 2027,
     realRostersSynced: true,
     capRebalancedV42: true,
     dynamicSponsorsV44: true,
@@ -217,6 +231,11 @@ export function simOneLeagueDay(state, hooks) {
   }
 
   advanceBrandPerGame(state, hooks.toast);
+
+  // Mid-Season NBA Trade Deadline activity (Game 52)
+  if (state.gameDay === TRADE_DEADLINE_DAY && !state.deadlineDone) {
+    runTradeDeadlineActivity(state, hooks);
+  }
 
   // Low Team Chemistry (<60 Fractured / <40 Toxic) accelerates Locker Room Crisis dilemma triggers
   state.gamesSinceDilemma++;
@@ -849,28 +868,47 @@ export function generateContractOffers(state) {
     .map((t) => ({ team: t, payroll: getTeamPayroll(state, t) }))
     .filter((x) => x.payroll + baseAnnual <= SECOND_APRON)
     .sort((a, b) => (a.payroll - b.payroll) + (Math.random() * 25000000 - 12500000))
-    .slice(0, 3);
+    .slice(0, 4);
 
-  // Fallback if league is tight: pick 3 lowest-payroll teams
+  // Fallback if league is tight: pick 4 lowest-payroll teams
   const pickedOthers = suitors.length >= 3
     ? suitors
     : state.league
         .filter((t) => t.id !== myTeam.id)
         .map((t) => ({ team: t, payroll: getTeamPayroll(state, t) }))
         .sort((a, b) => a.payroll - b.payroll)
-        .slice(0, 3);
+        .slice(0, 4);
 
   return [{ team: myTeam, payroll: getTeamPayroll(state, myTeam) }, ...pickedOthers].map(({ team: t, payroll }, idx) => {
     const mult = idx === 0 ? 1.05 : (0.93 + Math.random() * 0.14);
     const years = ovr >= 85 ? 4 : (ovr >= 78 ? 3 : 2);
     const annual = Math.round((baseAnnual * mult) / 100000) * 100000;
+    const proveItAnnual = Math.round((annual * 1.04) / 100000) * 100000;
     const capRoom = Math.max(0, SALARY_CAP - payroll);
+    const prof = getTeamStatusProfile(state, t);
+    const topStars = [...(t.roster || [])].sort((a, b) => b.ovr - a.ovr).slice(0, 2);
+    const starTeammates = topStars.map((sp) => `${sp.name} (${sp.ovr})`).join(', ') || 'Young Core';
+    const alphaOvr = topStars[0]?.ovr || 78;
+    const secondOvr = topStars[1]?.ovr || 75;
+    let promisedRole = `Starting ${state.player.pos} (30 MPG)`;
+    if (ovr >= alphaOvr - 1) promisedRole = 'Franchise Alpha (36 MPG)';
+    else if (ovr >= secondOvr - 1) promisedRole = 'Co-Star Option (33 MPG)';
+    else if (ovr < 76) promisedRole = 'Key 6th Man (24 MPG)';
+
     return {
       teamId: t.id,
       teamName: `${t.city} ${t.name}`,
       teamOvr: Math.round(getTeamOVR(state, t)),
+      record: `${t.w}-${t.l}`,
+      tier: prof.tier,
+      tierTone: prof.tierTone,
+      starTeammates,
+      promisedRole,
       annual,
       years,
+      proveItAnnual,
+      proveItYears: 2,
+      capRoom,
       isIncumbent: idx === 0,
       capTag: idx === 0 ? 'Bird Rights' : (capRoom >= annual ? `Cap Space $${fmt(capRoom)}` : `Payroll $${fmt(payroll)}`)
     };
@@ -902,7 +940,7 @@ export function enterOffseason(state, userResult, champName) {
 
   state.phase = 'offseason';
   state.offseason = {
-    step: 'fiba_invite', // fiba_invite -> fiba_play -> draft_fa
+    step: 'fiba_invite', // fiba_invite -> fiba_play -> draft_fa -> recap
     champName,
     mvpName: state.playoffs ? state.playoffs.mvpName : 'N/A',
     awardsWon: state.playoffs ? state.playoffs.awardsWon : [],
@@ -913,7 +951,9 @@ export function enterOffseason(state, userResult, champName) {
     needsContract,
     offers,
     signed: !needsContract,
-    draftClass: null
+    draftClass: null,
+    faOpened: false,
+    faFinalized: false
   };
 }
 
@@ -948,8 +988,8 @@ export function acceptFiba(state, hooks) {
 export function declineFiba(state, hooks) {
   state.tp += 130;
   state.offseason.fibaSummary = 'Skipped international duty — spent the summer in private skill workouts (+130 TP).';
-  proceedToDraftAndFA(state);
-  hooks.toast('Summer workout complete (+130 TP). Entering Draft & Free Agency.');
+  proceedToDraftAndFA(state, hooks);
+  hooks.toast('Summer workout complete (+130 TP). Free Agency & NBA Draft are open!');
 }
 
 export function simFibaGame(state, simRest, hooks) {
@@ -1050,7 +1090,7 @@ export function simFibaGame(state, simRest, hooks) {
 /**
  * Resolves the real NBA Draft using each team's actual owned picks for state.seasonYear.
  */
-export function proceedToDraftAndFA(state) {
+export function proceedToDraftAndFA(state, hooks = {}) {
   const year = state.seasonYear;
   // Draft slot order: worst regular season record picks #1
   const draftOrder = [...state.league].sort(
@@ -1059,6 +1099,7 @@ export function proceedToDraftAndFA(state) {
 
   const used = new Set();
   state.league.forEach((t) => t.roster.forEach((p) => used.add(p.name)));
+  (state.freeAgencyPool || []).forEach((p) => used.add(p.name));
 
   const findPickOwner = (origTeamId, round) => {
     const owner = state.league.find((t) =>
@@ -1078,6 +1119,7 @@ export function proceedToDraftAndFA(state) {
       const pos = positions[Math.floor(Math.random() * positions.length)];
       const p = makeBenchPlayer(owner.id, pos, 0, used);
       p.age = 19;
+      p.yearsLeft = 4; // 4-year NBA rookie scale deal
 
       if (round === 1) {
         if (idx < 3) {
@@ -1117,23 +1159,96 @@ export function proceedToDraftAndFA(state) {
 
   state.offseason.draftClass = draftClass;
   state.offseason.step = 'draft_fa';
+
+  // Log user's franchise draft picks into My Team Moves ledger
+  draftClass.forEach((dc) => {
+    if (dc.ownerTeamId === state.player.teamId) {
+      recordTransaction(state, {
+        type: 'DRAFT',
+        phaseTag: 'Offseason',
+        playerId: dc.player.id,
+        playerName: dc.player.name,
+        pos: dc.player.pos,
+        ovr: dc.player.ovr,
+        pot: dc.player.pot,
+        age: 19,
+        fromTeamId: null,
+        toTeamId: dc.ownerTeamId,
+        changedTeam: false,
+        summary: `Selected #${dc.pick} overall (Round ${dc.round}${dc.viaTrade ? ` via ${dc.origTeamId}` : ''})`,
+        returnSummary: `Pick #${dc.pick} • 4yr Rookie Scale`,
+        teamsInvolved: [dc.ownerTeamId]
+      });
+    }
+  });
+
+  // Open League-Wide Offseason Free Agency Pool, Bird-Rights Re-Signings, 4-6 AI Trades & AI Wave 1!
+  openOffseasonFreeAgency(state, hooks);
+
+  // Refresh user contract offers after AI Wave 1 / trades so Cap Space & Star Teammates are up to date!
+  if (state.offseason.needsContract && !state.offseason.signed) {
+    state.offseason.offers = generateContractOffers(state);
+  }
 }
 
-export function acceptContractOffer(state, idx, hooks) {
+export function acceptContractOffer(state, idx, hooks, termMode = 'max') {
   const off = state.offseason && state.offseason.offers[idx];
   if (!off) return false;
+
+  const isProveIt = termMode === 'proveit';
+  const chosenYears = isProveIt ? (off.proveItYears || 2) : off.years;
+  const chosenAnnual = isProveIt ? (off.proveItAnnual || off.annual) : off.annual;
 
   const prevTeamId = state.player.teamId;
   state.player.teamId = off.teamId;
   state.player.contract = {
-    annual: off.annual,
-    yearsLeft: off.years,
-    role: off.annual >= 45000000 ? 'Supermax' : (off.annual >= 30000000 ? 'Max Deal' : 'Starter Deal')
+    annual: chosenAnnual,
+    yearsLeft: chosenYears,
+    role: isProveIt
+      ? '1+1 Prove-It'
+      : (chosenAnnual >= 45000000 ? 'Supermax' : (chosenAnnual >= 30000000 ? 'Max Deal' : 'Starter Deal'))
   };
   state.offseason.signed = true;
   state.offseason.switchedTeams = prevTeamId !== off.teamId;
-  hooks.addNews(`${state.player.name} signed ${off.years}yr/$${fmt(off.annual)} with ${off.teamName}.`);
-  hooks.toast(`Signed with ${off.teamName}!`);
+
+  const isReSign = prevTeamId === off.teamId;
+  const uOvr = getPlayerOVR(state);
+  recordTransaction(state, {
+    type: isReSign ? 'RE-SIGN' : 'FREE AGENCY',
+    phaseTag: 'Offseason',
+    playerId: 'USER',
+    playerName: state.player.name,
+    pos: state.player.pos,
+    ovr: uOvr,
+    pot: Math.min(99, uOvr + 3),
+    age: state.player.age,
+    fromTeamId: prevTeamId,
+    toTeamId: off.teamId,
+    changedTeam: !isReSign,
+    summary: `${isReSign ? 'Re-signed' : 'Signed'} ${isProveIt ? '1+1 (2yr)' : `${chosenYears}yr`} / $${fmt(chosenAnnual)} (${off.promisedRole || 'Starter'})`,
+    returnSummary: `${chosenYears}yr / $${fmt(chosenAnnual)}`,
+    teamsInvolved: isReSign ? [off.teamId] : [prevTeamId, off.teamId],
+    isUser: true
+  });
+
+  hooks.addNews(`${state.player.name} ${isReSign ? 're-signed' : 'signed'} ${isProveIt ? '1+1' : `${chosenYears}yr`}/$${fmt(chosenAnnual)} with ${off.teamName}.`);
+  hooks.toast(`Signed with ${off.teamName} (${isProveIt ? '1+1 Prove-It' : `${chosenYears}yr`} • $${fmt(chosenAnnual)}/yr)!`);
+  return true;
+}
+
+/**
+ * Transitions from Draft & Free Agency into the dedicated Offseason Recap / Transactions step,
+ * executing AI Free Agency Wave 2 so Top 10 Moves & My Team Moves show the complete summer ledger.
+ */
+export function proceedToOffseasonRecap(state, hooks = {}) {
+  if (!state.offseason) return false;
+  if (!state.offseason.signed) {
+    if (hooks.toast) hooks.toast('Sign your Free Agency contract first!');
+    return false;
+  }
+  finalizeOffseasonFreeAgency(state, hooks);
+  state.offseason.step = 'recap';
+  if (hooks.toast) hooks.toast('Offseason Free Agency & Trades finalized — review the Top 10 League Moves!');
   return true;
 }
 
@@ -1149,6 +1264,7 @@ function enforceLeagueSalaryCap(state, hooks, usedNames) {
     p.ovr = 70 + Math.floor(Math.random() * 3); // 70-72 OVR vet min
     p.pot = p.ovr;
     p.salary = estimateSalary(p.ovr, p.age); // $2.8M
+    p.yearsLeft = 1;
     return p;
   };
 
@@ -1193,6 +1309,7 @@ function enforceLeagueSalaryCap(state, hooks, usedNames) {
 
       if (destinations.length > 0) {
         const dest = destinations[0];
+        departing.yearsLeft = Math.max(2, departing.yearsLeft || 2);
         dest.roster.push(departing);
         // Keep destination at 13 players by waiving lowest-impact veteran depth (never waiving high-POT youth)
         if (dest.roster.length > 13) {
@@ -1203,6 +1320,22 @@ function enforceLeagueSalaryCap(state, hooks, usedNames) {
           });
           dest.roster = dest.roster.slice(0, 13);
         }
+        recordTransaction(state, {
+          type: 'FREE AGENCY',
+          phaseTag: 'Offseason',
+          playerId: departing.id,
+          playerName: departing.name,
+          pos: departing.pos,
+          ovr: departing.ovr,
+          pot: departing.pot,
+          age: departing.age,
+          fromTeamId: team.id,
+          toTeamId: dest.id,
+          changedTeam: true,
+          summary: `Signed ${departing.yearsLeft}yr / $${fmt(departing.salary)} (2nd Apron Cap Casualty)`,
+          returnSummary: `${departing.yearsLeft}yr / $${fmt(departing.salary)}`,
+          teamsInvolved: [team.id, dest.id]
+        });
         if (departing.ovr >= 83 && hooks && hooks.addNews) {
           hooks.addNews(`Free Agency: ${departing.name} (${departing.ovr} OVR) left ${team.id} to sign with the ${dest.city} ${dest.name}.`);
         }
@@ -1214,11 +1347,28 @@ function enforceLeagueSalaryCap(state, hooks, usedNames) {
         if (fallback) {
           const room = Math.max(5200000, SECOND_APRON - getTeamPayroll(state, fallback) - 2000000);
           departing.salary = Math.min(departing.salary, Math.round(room / 100000) * 100000);
+          departing.yearsLeft = Math.max(2, departing.yearsLeft || 2);
           fallback.roster.push(departing);
           if (fallback.roster.length > 13) {
             fallback.roster.sort((a, b) => b.ovr - a.ovr);
             fallback.roster = fallback.roster.slice(0, 13);
           }
+          recordTransaction(state, {
+            type: 'FREE AGENCY',
+            phaseTag: 'Offseason',
+            playerId: departing.id,
+            playerName: departing.name,
+            pos: departing.pos,
+            ovr: departing.ovr,
+            pot: departing.pot,
+            age: departing.age,
+            fromTeamId: team.id,
+            toTeamId: fallback.id,
+            changedTeam: true,
+            summary: `Signed ${departing.yearsLeft}yr / $${fmt(departing.salary)} (Cap Space)`,
+            returnSummary: `${departing.yearsLeft}yr / $${fmt(departing.salary)}`,
+            teamsInvolved: [team.id, fallback.id]
+          });
           hooks.addNews(`Free Agency: ${departing.name} (${departing.ovr} OVR) left ${team.id} to sign with the ${fallback.city} ${fallback.name}.`);
         }
       }
@@ -1226,19 +1376,26 @@ function enforceLeagueSalaryCap(state, hooks, usedNames) {
   });
 
   state.league.forEach((t) => t.roster.sort((a, b) => b.ovr - a.ovr));
+  deduplicateLeagueRosters(state);
 }
 
 /**
  * NBA 2K-style Offseason Progression:
+ * - Finalizes League-Wide Free Agency Wave 2 (if not already finalized on Recap step)
  * - Applies actual owned draft picks onto owning rosters
  * - Consumes current year's picks & issues fresh +3 year picks for all 30 teams
  * - Realistic youth growth (ages 19-25), steady prime plateau (ages 26-30), gentle decline (ages 31+)
- * - Enforces NBA Salary Cap & Second Apron ($215M) Free Agency roster movement
+ * - Enforces NBA Salary Cap & Second Apron ($215M) Free Agency roster movement & zero duplicates
  */
 export function startNextSeason(state, hooks) {
   if (!state.offseason || !state.offseason.signed) {
     hooks.toast('Sign your Free Agency contract first!');
     return false;
+  }
+
+  // Ensure AI Free Agency Wave 2 runs cleanly even if caller skips recap screen directly
+  if (!state.offseason.faFinalized) {
+    finalizeOffseasonFreeAgency(state, hooks);
   }
 
   const finishedYear = state.seasonYear;
@@ -1248,7 +1405,9 @@ export function startNextSeason(state, hooks) {
     state.offseason.draftClass.forEach((dc) => {
       if (dc.round === 1 || dc.ownerTeamId === state.player.teamId) {
         const tm = state.league.find((t) => t.id === dc.ownerTeamId);
-        if (tm) tm.roster.push(dc.player);
+        if (tm && !tm.roster.some((x) => x.id === dc.player.id)) {
+          tm.roster.push(dc.player);
+        }
       }
     });
   }
@@ -1272,6 +1431,7 @@ export function startNextSeason(state, hooks) {
 
   const usedNames = new Set();
   state.league.forEach((t) => t.roster.forEach((p) => usedNames.add(p.name)));
+  (state.freeAgencyPool || []).forEach((p) => usedNames.add(p.name));
 
   state.league.forEach((team) => {
     team.w = 0;
@@ -1331,7 +1491,13 @@ export function startNextSeason(state, hooks) {
         p.pot = p.ovr;
       }
 
-      p.salary = estimateSalary(p.ovr, p.age);
+      // Preserve signed multi-year deals; update rookie-scale / expiring market values
+      if (p.age <= 22 || !p.salary || (p.yearsLeft || 1) <= 1) {
+        p.salary = estimateSalary(p.ovr, p.age);
+      }
+      if (typeof p.yearsLeft !== 'number' || p.yearsLeft < 1) {
+        p.yearsLeft = 1;
+      }
     });
 
     // Retire aging veterans & keep 13-man roster protecting high-POT youth
@@ -1344,13 +1510,16 @@ export function startNextSeason(state, hooks) {
     if (team.roster.length > 13) team.roster = team.roster.slice(0, 13);
     while (team.roster.length < 13) {
       const pos = ['PG', 'SG', 'SF', 'PF', 'C'][team.roster.length % 5];
-      team.roster.push(makeBenchPlayer(team.id, pos, 5, usedNames));
+      const filler = makeBenchPlayer(team.id, pos, 5, usedNames);
+      filler.yearsLeft = 1 + Math.floor(Math.random() * 2);
+      team.roster.push(filler);
     }
     team.roster.sort((a, b) => b.ovr - a.ovr);
   });
 
   // Enforce Salary Cap & Second Apron Free Agency movement across all 30 teams
   enforceLeagueSalaryCap(state, hooks, usedNames);
+  deduplicateLeagueRosters(state);
 
   const switchedTeams = !!(state.offseason && state.offseason.switchedTeams);
 
@@ -1359,6 +1528,8 @@ export function startNextSeason(state, hooks) {
   state.phase = 'regular';
   state.gameDay = 0;
   state.allStarDone = false;
+  state.deadlineDone = false;
+  state.mleUsedThisSeason = false;
   state.allStar = null;
   state.playIn = null;
   state.playoffs = null;

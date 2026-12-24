@@ -34,6 +34,7 @@ import {
   getMedicalStaffBenefits
 } from '../engine/injuryEngine.js';
 import { icon, renderInjuryBadge } from './icons.js';
+import { renderTransactionsHub, renderSignFreeAgentsCard } from './transactionsView.js';
 
 export function renderDuoWorkoutCard(state, ui) {
   const mt = getMyTeam(state);
@@ -325,7 +326,7 @@ export function renderRosterCard(state) {
                 ${escapeHtml(p.name)}
                 ${injured ? renderInjuryBadge(p.injury, true) : tag}
               </div>
-              <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr${injured ? ` • ${escapeHtml(p.injury.name)}` : (p.gp > 0 ? ` • ${(p.pts / p.gp).toFixed(1)} PPG` : '')}</div>
+              <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr (${p.yearsLeft || 1}yr)${injured ? ` • ${escapeHtml(p.injury.name)}` : (p.gp > 0 ? ` • ${(p.pts / p.gp).toFixed(1)} PPG` : '')}</div>
             </div>
             <span style="display:flex;gap:4px"><span class="ovr-chip">${p.ovr}</span><span class="pot-chip">${p.pot}P</span></span>
           </div>`;
@@ -398,7 +399,6 @@ export function renderRotationTacticsView(state) {
   const teamOvr = Math.round(getTeamOVR(state, mt));
   const chem = getChemistryProfile(state.chemistry);
   const activeCount = Math.min(10, mt.roster.length + 1);
-  const reserveCount = Math.max(0, mt.roster.length + 1 - activeCount);
 
   const tacticsCard = `
     <div class="card hero-card">
@@ -569,9 +569,10 @@ export function renderInjuryReportView(state) {
 export function renderLeagueView(state, ui) {
   const injCount = getLeagueInjuryReport(state, getPlayerOVR(state)).length;
   const subBar = `
-    <div class="subtabs subtabs-5">
+    <div class="subtabs subtabs-scroll">
       <button type="button" class="subtab-btn ${ui.leagueSub === 'standings' ? 'active' : ''}" data-action="set-league-sub" data-sub="standings">Standings</button>
       <button type="button" class="subtab-btn ${ui.leagueSub === 'roster' ? 'active' : ''}" data-action="set-league-sub" data-sub="roster">Roster</button>
+      <button type="button" class="subtab-btn ${ui.leagueSub === 'transactions' ? 'active' : ''}" id="sub-league-transactions" data-action="set-league-sub" data-sub="transactions">Transactions</button>
       <button type="button" class="subtab-btn ${ui.leagueSub === 'injuries' ? 'active' : ''}" id="sub-league-injuries" data-action="set-league-sub" data-sub="injuries">Injuries${injCount > 0 ? ` (${injCount})` : ''}</button>
       <button type="button" class="subtab-btn ${ui.leagueSub === 'leaders' ? 'active' : ''}" data-action="set-league-sub" data-sub="leaders">MVP</button>
       <button type="button" class="subtab-btn ${ui.leagueSub === 'frontoffice' ? 'active' : ''}" data-action="set-league-sub" data-sub="frontoffice">Office</button>
@@ -643,6 +644,8 @@ export function renderLeagueView(state, ui) {
       ${renderRivalriesCard(state, true)}`;
   } else if (ui.leagueSub === 'roster') {
     body = renderRosterCard(state);
+  } else if (ui.leagueSub === 'transactions') {
+    body = renderTransactionsHub(state, ui);
   } else if (ui.leagueSub === 'injuries') {
     body = renderInjuryReportView(state);
   } else if (ui.leagueSub === 'leaders') {
@@ -670,7 +673,7 @@ export function renderLeagueView(state, ui) {
         ${state.news.slice(0, 10).map((n) => `<div class="news-row">${escapeHtml(n)}</div>`).join('')}
       </div>`;
   } else {
-    body = renderDuoWorkoutCard(state, ui) + renderTradeMachineCard(state, ui) + renderStaffCard(state);
+    body = renderDuoWorkoutCard(state, ui) + renderSignFreeAgentsCard(state, ui) + renderTradeMachineCard(state, ui) + renderStaffCard(state);
   }
 
   return subBar + body;
