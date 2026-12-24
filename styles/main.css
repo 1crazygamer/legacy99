@@ -1449,18 +1449,29 @@ textarea:focus-visible {
 }
 
 /* ================================================================
-   FLOATING iOS 26 LIQUID GLASS BOTTOM TAB BAR
+   FLOATING iOS 26 LIQUID GLASS BOTTOM DOCK (4 TABS + 46PX MENU FAB)
    ================================================================ */
 
-.nav {
+.bottom-dock {
   position: fixed;
   bottom: calc(12px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 28px);
   max-width: 492px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.nav {
+  flex: 1;
+  min-width: 0;
+  pointer-events: auto;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
   padding: 5px;
   border-radius: 36px;
@@ -1471,7 +1482,6 @@ textarea:focus-visible {
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  z-index: 40;
 }
 
 .nav-btn {
@@ -1484,6 +1494,7 @@ textarea:focus-visible {
   padding: 7px 2px;
   border-radius: 30px;
   position: relative;
+  min-width: 0;
 }
 .nav-btn:active { transform: scale(0.93); }
 .nav-btn.active {
@@ -1517,6 +1528,293 @@ textarea:focus-visible {
   display: none;
 }
 .nav-dot.show { display: block; }
+
+/* Detached Circular 46px Liquid Glass Hamburger Button */
+.menu-fab {
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(30, 30, 36, 0.58);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 0.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.menu-fab:active { transform: scale(0.92); }
+.menu-fab.open {
+  background: rgba(255, 255, 255, 0.18);
+  color: var(--lime);
+  border-color: rgba(166, 255, 0, 0.36);
+}
+
+.menu-fab-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 7px rgba(166, 255, 0, 0.8);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+}
+.menu-fab-dot.show {
+  opacity: 1;
+  transform: scale(1);
+}
+.menu-fab.open .menu-fab-dot {
+  opacity: 0;
+}
+
+/* ================================================================
+   COMPACT LIQUID GLASS BREADCRUMB / BACK PILL (NESTED SCREENS)
+   ================================================================ */
+
+.breadcrumb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.glass-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 999px;
+  background: rgba(36, 36, 44, 0.65);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border: 0.5px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  flex-shrink: 0;
+}
+.glass-back-pill:active {
+  transform: scale(0.95);
+  background: rgba(62, 62, 74, 0.8);
+}
+
+.breadcrumb-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 0.5px solid rgba(255, 255, 255, 0.09);
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.crumb-parent {
+  color: var(--muted);
+  font-weight: 650;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.crumb-sep {
+  color: var(--muted-2);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.crumb-current {
+  color: #FFFFFF;
+  font-weight: 750;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ================================================================
+   FLOATING iOS 26 LIQUID GLASS NAVIGATION DRAWER SHEET
+   ================================================================ */
+
+.drawer-bg {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 12px calc(12px + var(--safe-bottom));
+  z-index: 80;
+}
+.drawer-bg.open { display: flex; }
+
+.drawer-sheet {
+  width: 100%;
+  max-width: 496px;
+  max-height: 82dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 28px;
+  background: rgba(24, 24, 30, 0.78);
+  backdrop-filter: blur(34px) saturate(195%);
+  -webkit-backdrop-filter: blur(34px) saturate(195%);
+  border: 0.5px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  animation: drawerPop 0.22s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.drawer-sheet::-webkit-scrollbar { display: none; }
+
+@keyframes drawerPop {
+  from { transform: translateY(28px) scale(0.97); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.drawer-sticky-top {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 10px 16px 12px;
+  background: rgba(24, 24, 30, 0.94);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border-bottom: 0.5px solid rgba(255, 255, 255, 0.09);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.drawer-title {
+  font-family: var(--font-rounded);
+  font-size: 17px;
+  font-weight: 850;
+  letter-spacing: -0.025em;
+  color: #FFFFFF;
+}
+
+.drawer-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.drawer-body {
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.drawer-section-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+  padding: 0 6px 6px;
+}
+
+.drawer-list {
+  background: rgba(255, 255, 255, 0.055);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.09);
+}
+
+.drawer-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10.5px 12px;
+  text-align: left;
+  color: var(--text);
+  position: relative;
+  transition: background 0.14s ease;
+}
+.drawer-item + .drawer-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50px;
+  right: 0;
+  height: 0.5px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.drawer-item:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+.drawer-item.active {
+  background: rgba(166, 255, 0, 0.12);
+  color: #FFFFFF;
+}
+.drawer-item.danger {
+  color: var(--red);
+}
+
+.drawer-item-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.075);
+  color: rgba(255, 255, 255, 0.88);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.drawer-item.active .drawer-item-icon {
+  background: rgba(166, 255, 0, 0.16);
+  color: var(--lime);
+}
+.drawer-item.danger .drawer-item-icon {
+  background: var(--red-dim);
+  color: var(--red);
+}
+
+.drawer-item-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drawer-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
 
 /* ================================================================
    PLAYER CREATOR (iOS NATIVE ONBOARDING)

@@ -396,6 +396,151 @@ function renderOffseasonView(state) {
       </div>`}`;
 }
 
+export function renderAttributesCard(state) {
+  const p = state.player;
+  const orderedAttrs = ATTR_DISPLAY_ORDER
+    .map((k) => ATTR_META.find((m) => m.k === k))
+    .filter(Boolean);
+
+  return `
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">${icon('sliders', 13)} 2K27 Attributes • ${escapeHtml(p.archetype)}</span>
+        <span class="pill sm blue">${fmt(state.tp)} TP</span>
+      </div>
+      <div class="attr-list">
+        ${orderedAttrs.map((m) => {
+          const v = p.attrs[m.k];
+          const c = getAttrCost(state, m.k);
+          const cap = c.cap || 95;
+          const max = v >= cap;
+          const locked = max || state.tp < c.tp || state.cash < c.cash;
+          const duoProg = (p.skillProgress && p.skillProgress[m.k]) || 0;
+          const col = ATTR_COLORS[m.k] || { hex: '#38BDF8', label: m.label };
+          const pctWidth = Math.min(100, Math.max(4, (v / 99) * 100));
+          const capWidth = Math.min(100, Math.max(pctWidth, (cap / 99) * 100));
+          const linkedBadges = BADGES.filter((b) => b.attr === m.k).slice(0, 2);
+
+          return `
+            <div class="attr-row">
+              <div class="attr-main">
+                <div class="attr-top-line">
+                  <div class="attr-label-group">
+                    <span class="attr-name" style="color:${col.hex}">${escapeHtml(m.label)}</span>
+                    <span class="attr-rating" style="color:#FFFFFF">${v}<span style="font-size:11px;font-weight:700;color:var(--muted)">/${cap}</span></span>
+                  </div>
+                  ${!max && duoProg > 0 ? `<span class="attr-duo-tag">Duo ${duoProg}%</span>` : ''}
+                </div>
+                <div class="attr-bar-wrap">
+                  <div class="attr-bar-track">
+                    <div class="attr-cap-zone" style="width:${capWidth}%"></div>
+                    <div class="attr-bar-fill" style="width:${pctWidth}%;background:${col.hex}">
+                      <span class="attr-cap-marker"></span>
+                    </div>
+                  </div>
+                  ${linkedBadges.length > 0 ? `
+                    <div class="attr-mini-shields">
+                      ${linkedBadges.map((b) => {
+                        const t = getBadgeTier(b, p.attrs);
+                        return `<button type="button" class="mini-shield-btn" data-action="open-badge" data-badge-id="${b.id}" title="${escapeHtml(b.name)} (${TIER_NAMES[t]})">${renderBadgeShieldSvg(b.id, t, 22)}</button>`;
+                      }).join('')}
+                    </div>` : ''}
+                </div>
+              </div>
+              ${max
+                ? `<button type="button" class="upgrade-pill maxed" disabled>CAP</button>`
+                : `<button type="button" class="upgrade-pill" data-action="buy-attr" data-attr="${m.k}" ${locked ? 'disabled' : ''}>${fmt(c.tp)} TP<span class="sub-cost">$${fmt(c.cash)}</span></button>`}
+            </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+}
+
+export function renderBadgesCard(state) {
+  const p = state.player;
+  const bFx = getAllBadgeEffects(p.attrs);
+  return `
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">${icon('shield', 13)} 2K27 Shield Loadout</span>
+        <span class="pill sm ${bFx.legendCount > 0 ? 'accent' : 'purple'}">${bFx.legendCount} Legend</span>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;line-height:1.4">
+        Tap any shield crest to inspect requirements and live game buffs. Tiers scale from Bronze to Hall of Fame & Legend.
+      </div>
+      ${BADGE_CATEGORIES.map((cat) => {
+        const items = BADGES.filter((b) => b.cat === cat.key);
+        if (items.length === 0) return '';
+        const unlockedInCat = items.filter((b) => getBadgeTier(b, p.attrs) > 0).length;
+        return `
+          <div class="badge-cat-block">
+            <div class="badge-cat-header">
+              <span class="badge-cat-title" style="color:${cat.hex}">
+                <span class="badge-cat-dot" style="background:${cat.hex}"></span>
+                ${escapeHtml(cat.label)}
+              </span>
+              <span style="font-size:11px;font-weight:700;color:var(--muted)">${unlockedInCat}/${items.length}</span>
+            </div>
+            <div class="shield-grid">
+              ${items.map((b) => {
+                const tier = getBadgeTier(b, p.attrs);
+                return `
+                  <button type="button" class="shield-tile tier-${tier}" data-action="open-badge" data-badge-id="${b.id}">
+                    ${renderBadgeShieldSvg(b.id, tier, 44)}
+                    <span class="shield-name">${escapeHtml(b.name)}</span>
+                    <span class="tier-tag t${tier}">${TIER_NAMES[tier]}</span>
+                  </button>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }).join('')}
+    </div>`;
+}
+
+export function renderBoxLogsCard(state) {
+  return `
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">${icon('boxScore', 13)} Recent Box Scores</span>
+        <span class="pill sm gold">Last ${state.gameLogs.length}</span>
+      </div>
+      ${state.gameLogs.length === 0
+        ? `<div style="font-size:12.5px;color:var(--muted)">Sim games to record full 10-man box scores.</div>`
+        : `<div class="item-list">${state.gameLogs.map((box) => {
+            const typeBadge = getBoxTypeBadge(box.type);
+            if (!box.userSide) {
+              return `
+                <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
+                  <span class="res-badge neutral">${escapeHtml(box.a.id)} ${box.a.score}-${box.b.score} ${escapeHtml(box.b.id)}</span>
+                  <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)}</span></span>
+                  <span style="color:var(--sky);font-size:10.5px;font-weight:750">SPEC</span>
+                </button>`;
+            }
+            const myS = box.userSide === 'A' ? box.a : box.b;
+            const opS = box.userSide === 'A' ? box.b : box.a;
+            const ul = myS.lines.find((x) => x.isUser);
+            const won = myS.score > opS.score;
+            return `
+              <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
+                <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score}</span>
+                <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)} vs <b>${escapeHtml(opS.id)}</b></span></span>
+                <span style="font-family:var(--font-rounded);color:var(--lime);font-size:11.5px;font-weight:800;flex-shrink:0">${ul ? `${ul.pts}P/${ul.reb}R/${ul.ast}A` : 'BOX'}</span>
+              </button>`;
+          }).join('')}</div>`}
+    </div>`;
+}
+
+export function renderSkillsNestedView(state, ui) {
+  const bFx = getAllBadgeEffects(state.player.attrs);
+  const active = ui.skillsSub === 'badges' ? 'badges' : 'train';
+  const subBar = `
+    <div class="subtabs">
+      <button type="button" class="subtab-btn ${active === 'train' ? 'active' : ''}" data-action="set-skills-sub" data-sub="train">Attributes</button>
+      <button type="button" class="subtab-btn ${active === 'badges' ? 'active' : ''}" data-action="set-skills-sub" data-sub="badges">Badges (${bFx.unlockedCount}/${BADGES.length})</button>
+    </div>`;
+  return subBar + (active === 'badges' ? renderBadgesCard(state) : renderAttributesCard(state));
+}
+
 export function renderCareerView(state, ui) {
   if (state.phase === 'offseason' && state.offseason) {
     return renderOffseasonView(state);
@@ -443,7 +588,7 @@ export function renderCareerView(state, ui) {
       ? `All-Star in ${ALL_STAR_GAME_DAY - state.gameDay}G`
       : `${82 - state.gameDay}G to Play-In`;
 
-    // Quick Duo Workout summary card (like reference mockup)
+    // Quick Duo Workout summary card
     const duoPartnerId = mt.roster.some((r) => r.id === ui.duoPartnerId) ? ui.duoPartnerId : (mt.roster[0]?.id || '');
     const duoPrev = previewDuoWorkout(state, duoPartnerId);
     const duoQuickCard = duoPrev ? `
@@ -528,7 +673,7 @@ export function renderCareerView(state, ui) {
       </div>`;
   }
 
-  // iOS Segmented Control: Train | Badges | Box Logs
+  // iOS Segmented Control: Attributes | Badges | Box Logs
   const bFx = getAllBadgeEffects(p.attrs);
   const subBar = `
     <div class="subtabs">
@@ -537,133 +682,9 @@ export function renderCareerView(state, ui) {
       <button type="button" class="subtab-btn ${ui.careerSub === 'gamelog' ? 'active' : ''}" id="sub-gamelog" data-action="set-career-sub" data-sub="gamelog">Box Logs (${state.gameLogs.length})</button>
     </div>`;
 
-  let subBody = '';
-  if (ui.careerSub === 'train') {
-    const orderedAttrs = ATTR_DISPLAY_ORDER
-      .map((k) => ATTR_META.find((m) => m.k === k))
-      .filter(Boolean);
-
-    subBody = `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">${icon('sliders', 13)} 2K27 Attributes • ${escapeHtml(p.archetype)}</span>
-          <span class="pill sm blue">${fmt(state.tp)} TP</span>
-        </div>
-        <div class="attr-list">
-          ${orderedAttrs.map((m) => {
-            const v = p.attrs[m.k];
-            const c = getAttrCost(state, m.k);
-            const cap = c.cap || 95;
-            const max = v >= cap;
-            const locked = max || state.tp < c.tp || state.cash < c.cash;
-            const duoProg = (p.skillProgress && p.skillProgress[m.k]) || 0;
-            const col = ATTR_COLORS[m.k] || { hex: '#38BDF8', label: m.label };
-            const pctWidth = Math.min(100, Math.max(4, (v / 99) * 100));
-            const capWidth = Math.min(100, Math.max(pctWidth, (cap / 99) * 100));
-            const linkedBadges = BADGES.filter((b) => b.attr === m.k).slice(0, 2);
-
-            return `
-              <div class="attr-row">
-                <div class="attr-main">
-                  <div class="attr-top-line">
-                    <div class="attr-label-group">
-                      <span class="attr-name" style="color:${col.hex}">${escapeHtml(m.label)}</span>
-                      <span class="attr-rating" style="color:#FFFFFF">${v}<span style="font-size:11px;font-weight:700;color:var(--muted)">/${cap}</span></span>
-                    </div>
-                    ${!max && duoProg > 0 ? `<span class="attr-duo-tag">Duo ${duoProg}%</span>` : ''}
-                  </div>
-                  <div class="attr-bar-wrap">
-                    <div class="attr-bar-track">
-                      <div class="attr-cap-zone" style="width:${capWidth}%"></div>
-                      <div class="attr-bar-fill" style="width:${pctWidth}%;background:${col.hex}">
-                        <span class="attr-cap-marker"></span>
-                      </div>
-                    </div>
-                    ${linkedBadges.length > 0 ? `
-                      <div class="attr-mini-shields">
-                        ${linkedBadges.map((b) => {
-                          const t = getBadgeTier(b, p.attrs);
-                          return `<button type="button" class="mini-shield-btn" data-action="open-badge" data-badge-id="${b.id}" title="${escapeHtml(b.name)} (${TIER_NAMES[t]})">${renderBadgeShieldSvg(b.id, t, 22)}</button>`;
-                        }).join('')}
-                      </div>` : ''}
-                  </div>
-                </div>
-                ${max
-                  ? `<button type="button" class="upgrade-pill maxed" disabled>CAP</button>`
-                  : `<button type="button" class="upgrade-pill" data-action="buy-attr" data-attr="${m.k}" ${locked ? 'disabled' : ''}>${fmt(c.tp)} TP<span class="sub-cost">$${fmt(c.cash)}</span></button>`}
-              </div>`;
-          }).join('')}
-        </div>
-      </div>`;
-  } else if (ui.careerSub === 'badges') {
-    subBody = `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">${icon('shield', 13)} 2K27 Shield Loadout</span>
-          <span class="pill sm ${bFx.legendCount > 0 ? 'accent' : 'purple'}">${bFx.legendCount} Legend</span>
-        </div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;line-height:1.4">
-          Tap any shield crest to inspect requirements and live game buffs. Tiers scale from Bronze to Hall of Fame & Legend.
-        </div>
-        ${BADGE_CATEGORIES.map((cat) => {
-          const items = BADGES.filter((b) => b.cat === cat.key);
-          if (items.length === 0) return '';
-          const unlockedInCat = items.filter((b) => getBadgeTier(b, p.attrs) > 0).length;
-          return `
-            <div class="badge-cat-block">
-              <div class="badge-cat-header">
-                <span class="badge-cat-title" style="color:${cat.hex}">
-                  <span class="badge-cat-dot" style="background:${cat.hex}"></span>
-                  ${escapeHtml(cat.label)}
-                </span>
-                <span style="font-size:11px;font-weight:700;color:var(--muted)">${unlockedInCat}/${items.length}</span>
-              </div>
-              <div class="shield-grid">
-                ${items.map((b) => {
-                  const tier = getBadgeTier(b, p.attrs);
-                  return `
-                    <button type="button" class="shield-tile tier-${tier}" data-action="open-badge" data-badge-id="${b.id}">
-                      ${renderBadgeShieldSvg(b.id, tier, 44)}
-                      <span class="shield-name">${escapeHtml(b.name)}</span>
-                      <span class="tier-tag t${tier}">${TIER_NAMES[tier]}</span>
-                    </button>`;
-                }).join('')}
-              </div>
-            </div>`;
-        }).join('')}
-      </div>`;
-  } else {
-    subBody = `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">${icon('boxScore', 13)} Recent Box Scores</span>
-          <span class="pill sm gold">Last ${state.gameLogs.length}</span>
-        </div>
-        ${state.gameLogs.length === 0
-          ? `<div style="font-size:12.5px;color:var(--muted)">Sim games to record full 10-man box scores.</div>`
-          : `<div class="item-list">${state.gameLogs.map((box) => {
-              const typeBadge = getBoxTypeBadge(box.type);
-              if (!box.userSide) {
-                return `
-                  <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
-                    <span class="res-badge neutral">${escapeHtml(box.a.id)} ${box.a.score}-${box.b.score} ${escapeHtml(box.b.id)}</span>
-                    <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)}</span></span>
-                    <span style="color:var(--sky);font-size:10.5px;font-weight:750">SPEC</span>
-                  </button>`;
-              }
-              const myS = box.userSide === 'A' ? box.a : box.b;
-              const opS = box.userSide === 'A' ? box.b : box.a;
-              const ul = myS.lines.find((x) => x.isUser);
-              const won = myS.score > opS.score;
-              return `
-                <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
-                  <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score}</span>
-                  <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)} vs <b>${escapeHtml(opS.id)}</b></span></span>
-                  <span style="font-family:var(--font-rounded);color:var(--lime);font-size:11.5px;font-weight:800;flex-shrink:0">${ul ? `${ul.pts}P/${ul.reb}R/${ul.ast}A` : 'BOX'}</span>
-                </button>`;
-            }).join('')}</div>`}
-      </div>`;
-  }
+  const subBody = ui.careerSub === 'train'
+    ? renderAttributesCard(state)
+    : (ui.careerSub === 'badges' ? renderBadgesCard(state) : renderBoxLogsCard(state));
 
   return dilemmaHTML + simPanel + subBar + subBody;
 }

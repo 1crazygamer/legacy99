@@ -50,9 +50,27 @@ import {
   runDuoWorkout
 } from './engine/tradeEngine.js';
 import { createPlayerCreator } from './ui/creator.js';
-import { renderCareerView } from './ui/careerView.js';
-import { renderLeagueView } from './ui/leagueView.js';
-import { renderBrandView, renderDealsView, renderLegacyView } from './ui/brandDealsView.js';
+import {
+  renderCareerView,
+  renderSkillsNestedView,
+  renderBoxLogsCard
+} from './ui/careerView.js';
+import {
+  renderLeagueView,
+  renderDuoWorkoutCard,
+  renderTradeMachineCard,
+  renderStaffCard,
+  renderRotationTacticsView
+} from './ui/leagueView.js';
+import { renderBusinessView, renderLegacyView } from './ui/brandDealsView.js';
+import {
+  findNavRoute,
+  hasDrawerActionReady,
+  renderNavDrawer,
+  renderBreadcrumbBar,
+  renderSystemSettingsView,
+  renderSystemBackupView
+} from './ui/navDrawer.js';
 import {
   closeModal,
   openBadgeDetailModal,
@@ -71,6 +89,10 @@ const ui = {
   tab: 'career',
   careerSub: 'train',
   leagueSub: 'standings',
+  businessSub: 'deals',
+  skillsSub: 'train',
+  nestedRoute: null,
+  drawerOpen: false,
   standingsConf: 'West',
   allStarTab: null,
   duoPartnerId: '',
@@ -116,6 +138,45 @@ function applyTeamAmbientTheme(teamId, isFiba) {
   root.style.setProperty('--team-on', theme.onPrimary);
 }
 
+function syncActiveNavPill(activeTab) {
+  document.querySelectorAll('.nav-btn').forEach((btn) => btn.classList.remove('active'));
+  const navBtn = document.getElementById('nav-' + activeTab);
+  if (navBtn) navBtn.classList.add('active');
+}
+
+function openNavDrawer() {
+  if (!state) return;
+  ui.drawerOpen = true;
+  const sheet = document.getElementById('drawer-sheet');
+  const bg = document.getElementById('drawer-bg');
+  const fab = document.getElementById('nav-menu-btn');
+  if (sheet) {
+    sheet.innerHTML = renderNavDrawer(state, ui);
+    sheet.scrollTop = 0;
+  }
+  if (bg) bg.classList.add('open');
+  if (fab) {
+    fab.classList.add('open');
+    fab.setAttribute('aria-expanded', 'true');
+  }
+}
+
+function closeNavDrawer() {
+  ui.drawerOpen = false;
+  const bg = document.getElementById('drawer-bg');
+  const fab = document.getElementById('nav-menu-btn');
+  if (bg) bg.classList.remove('open');
+  if (fab) {
+    fab.classList.remove('open');
+    fab.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function toggleNavDrawer() {
+  if (ui.drawerOpen) closeNavDrawer();
+  else openNavDrawer();
+}
+
 function updateHUD() {
   if (!state) return;
   const ovr = getPlayerOVR(state);
@@ -148,32 +209,92 @@ function updateHUD() {
     (state.brand.dropsThisSeason || 0) < MAX_DROPS_PER_SEASON &&
     BRAND_DROPS.some((d) => state.cash >= d.launchCost && state.fans >= d.reqFans);
 
-  document.getElementById('dot-career').classList.toggle(
-    'show',
-    !!state.pendingDilemma || canUpgrade || state.phase === 'allstar' || state.phase === 'playin' || state.phase === 'offseason'
-  );
-  document.getElementById('dot-league').classList.toggle('show', canDuo);
-  document.getElementById('dot-deals').classList.toggle('show', hasSponsorOffer);
-  document.getElementById('dot-brand').classList.toggle('show', canUnlockBrand || canDrop);
+  const dotCareer = document.getElementById('dot-career');
+  if (dotCareer) {
+    dotCareer.classList.toggle(
+      'show',
+      !!state.pendingDilemma || canUpgrade || state.phase === 'allstar' || state.phase === 'playin' || state.phase === 'offseason'
+    );
+  }
+  const dotLeague = document.getElementById('dot-league');
+  if (dotLeague) dotLeague.classList.toggle('show', canDuo);
+
+  const dotBusiness = document.getElementById('dot-business');
+  if (dotBusiness) dotBusiness.classList.toggle('show', hasSponsorOffer || canUnlockBrand || canDrop);
+
+  const dotMenu = document.getElementById('dot-menu');
+  if (dotMenu) dotMenu.classList.toggle('show', hasDrawerActionReady(state));
+}
+
+function renderNestedView(routeId) {
+  switch (routeId) {
+    case 'player-skills': return renderSkillsNestedView(state, ui);
+    case 'player-logs': return renderBoxLogsCard(state);
+    case 'player-duo': return renderDuoWorkoutCard(state, ui);
+    case 'fo-rotation': return renderRotationTacticsView(state);
+    case 'fo-trade': return renderTradeMachineCard(state, ui);
+    case 'fo-staff': return renderStaffCard(state);
+    case 'sys-settings': return renderSystemSettingsView(state);
+    case 'sys-backup': return renderSystemBackupView(state);
+    default:
+      ui.nestedRoute = null;
+      return renderCareerView(state, ui);
+  }
 }
 
 function renderAll() {
   if (!state) return;
   updateHUD();
   const view = document.getElementById('main-view');
-  if (ui.tab === 'career') view.innerHTML = renderCareerView(state, ui);
-  else if (ui.tab === 'league') view.innerHTML = renderLeagueView(state, ui);
-  else if (ui.tab === 'brand') view.innerHTML = renderBrandView(state);
-  else if (ui.tab === 'deals') view.innerHTML = renderDealsView(state);
-  else view.innerHTML = renderLegacyView(state);
+
+  if (ui.nestedRoute) {
+    const route = findNavRoute(ui.nestedRoute);
+    if (route) {
+      syncActiveNavPill(route.parentTab);
+      view.innerHTML = renderBreadcrumbBar(ui) + renderNestedView(ui.nestedRoute);
+    } else {
+      ui.nestedRoute = null;
+      syncActiveNavPill(ui.tab);
+      view.innerHTML = renderCareerView(state, ui);
+    }
+  } else {
+    syncActiveNavPill(ui.tab);
+    if (ui.tab === 'career') view.innerHTML = renderCareerView(state, ui);
+    else if (ui.tab === 'league') view.innerHTML = renderLeagueView(state, ui);
+    else if (ui.tab === 'business') view.innerHTML = renderBusinessView(state, ui);
+    else view.innerHTML = renderLegacyView(state);
+  }
+
+  if (ui.drawerOpen) {
+    const sheet = document.getElementById('drawer-sheet');
+    if (sheet) sheet.innerHTML = renderNavDrawer(state, ui);
+  }
 }
 
 function setTab(tab) {
   ui.tab = tab;
-  document.querySelectorAll('.nav-btn').forEach((btn) => btn.classList.remove('active'));
-  const navBtn = document.getElementById('nav-' + tab);
-  if (navBtn) navBtn.classList.add('active');
+  ui.nestedRoute = null;
+  closeNavDrawer();
   renderAll();
+  const view = document.getElementById('main-view');
+  if (view) view.scrollTop = 0;
+}
+
+function navigateToRoute(routeId) {
+  const route = findNavRoute(routeId);
+  if (!route) return;
+  closeNavDrawer();
+  if (route.nested) {
+    ui.tab = route.parentTab;
+    ui.nestedRoute = route.id;
+    renderAll();
+    const view = document.getElementById('main-view');
+    if (view) view.scrollTop = 0;
+  } else {
+    if (route.businessSub) ui.businessSub = route.businessSub;
+    ui.nestedRoute = null;
+    setTab(route.parentTab);
+  }
 }
 
 function commitAndRender() {
@@ -204,7 +325,11 @@ const creator = createPlayerCreator((cfg) => {
   ui.standingsConf = mt.conf;
   ui.careerSub = 'train';
   ui.leagueSub = 'standings';
+  ui.businessSub = 'deals';
+  ui.skillsSub = 'train';
+  ui.nestedRoute = null;
   ui.duoPartnerId = '';
+  closeNavDrawer();
   clearTradeSelection();
   saveState(state);
   setTab('career');
@@ -220,14 +345,34 @@ function handleAction(btn) {
   const action = btn.dataset.action;
   if (!action) return;
 
+  if (btn.dataset.fromDrawer === 'true') {
+    closeNavDrawer();
+  }
+
   if (action === 'close-modal') {
     closeModal();
     renderAll();
     return;
   }
+  if (action === 'close-nav-drawer') {
+    closeNavDrawer();
+    return;
+  }
   if (!state) return;
 
   switch (action) {
+    case 'toggle-nav-drawer':
+      toggleNavDrawer();
+      break;
+
+    case 'nav-route':
+      navigateToRoute(btn.dataset.route);
+      break;
+
+    case 'exit-nested':
+      setTab(btn.dataset.parentTab || ui.tab);
+      break;
+
     case 'set-tab':
       setTab(btn.dataset.tab);
       break;
@@ -239,6 +384,16 @@ function handleAction(btn) {
 
     case 'set-league-sub':
       ui.leagueSub = btn.dataset.sub;
+      renderAll();
+      break;
+
+    case 'set-business-sub':
+      ui.businessSub = btn.dataset.sub;
+      renderAll();
+      break;
+
+    case 'set-skills-sub':
+      ui.skillsSub = btn.dataset.sub;
       renderAll();
       break;
 
@@ -344,8 +499,7 @@ function handleAction(btn) {
     }
 
     case 'jump-duo':
-      ui.leagueSub = 'frontoffice';
-      setTab('league');
+      navigateToRoute('player-duo');
       break;
 
     case 'run-duo-workout': {
@@ -530,10 +684,12 @@ function handleAction(btn) {
         state = imported;
         const mt = getMyTeam(state);
         ui.standingsConf = mt.conf;
+        ui.nestedRoute = null;
+        closeNavDrawer();
         clearTradeSelection();
         saveState(state);
         closeModal();
-        renderAll();
+        setTab('career');
         toast('Save imported successfully!');
       } catch {
         toast('Invalid save JSON or code.');
@@ -548,6 +704,8 @@ function handleAction(btn) {
     case 'reset-career':
       clearSave();
       state = null;
+      ui.nestedRoute = null;
+      closeNavDrawer();
       closeModal();
       creator.open();
       break;
@@ -556,6 +714,11 @@ function handleAction(btn) {
 
 function bindEvents() {
   document.getElementById('app').addEventListener('click', (e) => {
+    const drawerBg = document.getElementById('drawer-bg');
+    if (drawerBg && e.target === drawerBg) {
+      closeNavDrawer();
+      return;
+    }
     const btn = e.target.closest('[data-action]');
     if (btn) handleAction(btn);
   });
@@ -591,6 +754,13 @@ function bindEvents() {
         if (area) area.value = String(reader.result || '');
       };
       reader.readAsText(e.target.files[0]);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (ui.drawerOpen) closeNavDrawer();
+      closeModal();
     }
   });
 }

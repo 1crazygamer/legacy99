@@ -7,7 +7,7 @@ LEGACY 99 is a mobile-first, offline-capable NBA & FIBA career simulator PWA bui
 ```text
 legacy99/
 ├── AGENTS.md                  # Architecture reference & engineering invariants
-├── index.html                 # PWA shell, dynamic team aura, compact HUD, floating Liquid Glass nav
+├── index.html                 # PWA shell, dynamic team aura, compact HUD, 4-tab Liquid Glass dock + floating menu drawer
 ├── manifest.json              # Web App Manifest (#000000 OLED standalone PWA, real PNG icons)
 ├── sw.js                      # Network-first Service Worker for instant updates & offline play
 ├── assets/                    # Concept 01 Athletic Monogram icon (SVG + 180/192/512 PNGs for iOS/PWA)
@@ -15,7 +15,7 @@ legacy99/
 ├── styles/
 │   └── main.css               # iOS 26 Liquid Glass × Apple Fitness × NBA 2K27 OLED theme (max-width: 520px)
 └── src/
-    ├── main.js                # App bootstrap, central state store, dynamic team theme, event delegation
+    ├── main.js                # App bootstrap, central state store, dynamic team theme, drawer/nested router, event delegation
     ├── data/
     │   ├── archetypes.js      # Position-specific archetypes (PG/SG/SF/PF/C) & OVR formula
     │   ├── badges.js          # 2K-style badge definitions, thresholds, effects, ATTR_META, economy/dilemma catalogs
@@ -30,8 +30,9 @@ legacy99/
         ├── icons.js           # SF-Symbol SVG icon kit, 30-team OLED glow palette & 2K27 shield-crest generator
         ├── creator.js         # Prospect Creator with position-locked archetypes & 2K27 color-coded bars
         ├── careerView.js      # Career tab: Regular, All-Star, Play-In, Playoffs, FIBA, Draft/FA, 2K27 Bars, Shields, Logs
-        ├── leagueView.js      # League tab: Standings/Brackets, Cap-Aware Roster, MVP Race/News, Front Office
-        ├── brandDealsView.js  # Brand (fashion empire), Deals (contract & sponsors), Legacy (Apple Fitness trophies, history)
+        ├── leagueView.js      # League tab: Standings/Brackets, Cap-Aware Roster, Rotation/Tactics, MVP Race, Front Office
+        ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/history
+        ├── navDrawer.js       # Data-driven floating Liquid Glass menu drawer, breadcrumb pill & System views
         └── modals.js          # iOS bottom sheets: Box Score, Team Inspector, 2K27 Badge Detail, Export/Import
 ```
 

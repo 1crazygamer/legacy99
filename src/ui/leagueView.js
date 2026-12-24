@@ -23,7 +23,7 @@ import {
 } from '../engine/tradeEngine.js';
 import { icon } from './icons.js';
 
-function renderDuoWorkoutCard(state, ui) {
+export function renderDuoWorkoutCard(state, ui) {
   const mt = getMyTeam(state);
   const partnerId = mt.roster.some((p) => p.id === ui.duoPartnerId)
     ? ui.duoPartnerId
@@ -98,7 +98,7 @@ function renderDuoWorkoutCard(state, ui) {
     </div>`;
 }
 
-function renderTradeMachineCard(state, ui) {
+export function renderTradeMachineCard(state, ui) {
   const ovr = getPlayerOVR(state);
   if (!hasInfluence(state)) {
     return `
@@ -243,6 +243,129 @@ function renderTradeMachineCard(state, ui) {
     </div>`;
 }
 
+export function renderRosterCard(state) {
+  const mt = getMyTeam(state);
+  const pay = getTeamPayroll(state, mt);
+  const { role, mpg } = getPlayerRoleAndMinutes(state);
+
+  return `
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">${escapeHtml(mt.city)} ${escapeHtml(mt.name)} (${mt.roster.length + 1} Men)</span>
+        <span class="pill sm ${pay > SECOND_APRON ? 'red' : (pay > LUXURY_TAX ? 'accent' : 'green')}">Payroll $${fmt(pay)}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+        <span style="font-size:11px;color:var(--muted)">Cap $${fmt(SALARY_CAP)} • Tax $${fmt(LUXURY_TAX)} • Apron $${fmt(SECOND_APRON)}</span>
+        <button type="button" class="pill sm blue" data-action="nav-route" data-route="player-duo">${icon('users', 11)} Duo Workout</button>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px">
+        ${(mt.picks || []).map((pk) => `<span class="pill sm">${icon('ticket', 11)} ${escapeHtml(formatPickLabel(pk, mt.id))}</span>`).join('')}
+      </div>
+      <div class="item-list">
+        <div class="row-item highlight">
+          <div class="row-info">
+            <div class="row-title">${escapeHtml(state.player.name)} <span class="pill sm lime">YOU</span></div>
+            <div class="row-desc">${state.player.pos} • Age ${state.player.age} • ${role} (${mpg} MPG) • $${fmt(state.player.contract.annual)}/yr</div>
+          </div>
+          <span class="ovr-chip">${getPlayerOVR(state)}</span>
+        </div>
+        ${mt.roster.map((p, idx) => `
+          <div class="row-item ${idx >= 9 ? 'dim' : ''}">
+            <div class="row-info">
+              <div class="row-title">
+                ${idx < 5 ? `<span style="color:var(--gold);display:inline-flex">${icon('starFill', 11)}</span>` : ''}
+                ${escapeHtml(p.name)}
+                <span class="pill sm">${idx < 5 ? 'START' : (idx < 9 ? 'BENCH' : 'RES')}</span>
+              </div>
+              <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr${p.gp > 0 ? ` • ${(p.pts / p.gp).toFixed(1)} PPG` : ''}</div>
+            </div>
+            <span style="display:flex;gap:4px"><span class="ovr-chip">${p.ovr}</span><span class="pot-chip">${p.pot}P</span></span>
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
+
+export function renderRotationTacticsView(state) {
+  const mt = getMyTeam(state);
+  const { role, mpg } = getPlayerRoleAndMinutes(state);
+  const coachLvl = state.staff.coach || 1;
+  const teamOvr = Math.round(getTeamOVR(state, mt));
+  const chem = Math.round(state.chemistry);
+  const activeCount = Math.min(10, mt.roster.length + 1);
+  const reserveCount = Math.max(0, mt.roster.length + 1 - activeCount);
+
+  const tacticsCard = `
+    <div class="card hero-card">
+      <div class="card-header">
+        <span class="card-title">${icon('tactics', 13)} Coaching & Rotation System</span>
+        <span class="pill sm blue">Coach Lv.${coachLvl}/${MAX_STAFF_LEVEL}</span>
+      </div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:12px">
+        Active 10-man NBA game rotation allocates <b style="color:#FFFFFF">240 total minutes</b> with your player locked into the rotation. Upgrade Coaching Staff and run Duo Workouts to elevate on-court chemistry and playoff execution.
+      </div>
+      <div class="fitness-grid-4" style="margin-top:0;margin-bottom:12px">
+        <div class="fitness-metric center">
+          <span class="fm-label">TEAM OVR</span>
+          <span class="fm-val lime">${teamOvr}</span>
+        </div>
+        <div class="fitness-metric center">
+          <span class="fm-label">CHEM</span>
+          <span class="fm-val sky">${chem}%</span>
+        </div>
+        <div class="fitness-metric center">
+          <span class="fm-label">YOUR MPG</span>
+          <span class="fm-val amber">${mpg}</span>
+        </div>
+        <div class="fitness-metric center">
+          <span class="fm-label">ROTATION</span>
+          <span class="fm-val">${activeCount}/${mt.roster.length + 1}</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:0.5px solid var(--hairline)">
+        <span style="font-size:11.5px;color:var(--muted)">Role: <b style="color:#FFFFFF">${escapeHtml(role)}</b> • ${reserveCount} Reserve${reserveCount === 1 ? '' : 's'}</span>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="pill sm green" data-action="nav-route" data-route="fo-staff">${icon('building', 11)} Staff</button>
+          <button type="button" class="pill sm gold" data-action="nav-route" data-route="fo-trade">${icon('swap', 11)} Trade</button>
+        </div>
+      </div>
+    </div>`;
+
+  return tacticsCard + renderRosterCard(state);
+}
+
+export function renderStaffCard(state) {
+  return hasFullControl(state)
+    ? `<div class="card">
+        <div class="card-header"><span class="card-title">${icon('building', 13)} Ownership & Franchise Staff</span><span class="pill sm green">Max Lv.${MAX_STAFF_LEVEL}</span></div>
+        <div class="item-list">
+          ${[
+            { k: 'coach', n: 'Head Coach & Tactics', d: 'Boosts Team OVR & Playoff tactics' },
+            { k: 'analytics', n: 'Player Dev & Analytics', d: '+8% Training XP earned per game' },
+            { k: 'medical', n: 'Performance & Bio-Lab', d: '+5% Training XP & consistency' }
+          ].map((st) => {
+            const lvl = state.staff[st.k] || 1;
+            const maxed = lvl >= MAX_STAFF_LEVEL;
+            const cost = getStaffCost(state, st.k);
+            return `
+              <div class="row-item">
+                <div class="row-info">
+                  <div class="row-title">${st.n} <span class="ovr-chip">Lv.${lvl}/${MAX_STAFF_LEVEL}</span></div>
+                  <div class="row-desc">${st.d}</div>
+                </div>
+                ${maxed
+                  ? `<button type="button" class="buy-btn owned" disabled>MAX</button>`
+                  : `<button type="button" class="buy-btn lime-btn" data-action="buy-staff" data-staff="${st.k}" ${state.cash < cost ? 'disabled' : ''}>$${fmt(cost)}</button>`}
+              </div>`;
+          }).join('')}
+        </div>
+      </div>`
+    : `<div class="lock-card" style="padding:18px 16px">
+        <div class="lock-icon-wrap" style="width:40px;height:40px;margin-bottom:8px">${icon('building', 18)}</div>
+        <div style="font-size:14.5px;font-weight:800;margin-bottom:4px">Minority Ownership Locked</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.45">Win <b style="color:#FFFFFF">1 NBA Ring</b> OR hit <b style="color:#FFFFFF">90 OVR + $25M Cash</b> to unlock Franchise Staff upgrades.</div>
+      </div>`;
+}
+
 export function renderLeagueView(state, ui) {
   const subBar = `
     <div class="subtabs">
@@ -308,45 +431,7 @@ export function renderLeagueView(state, ui) {
         </div>
       </div>`;
   } else if (ui.leagueSub === 'roster') {
-    const mt = getMyTeam(state);
-    const pay = getTeamPayroll(state, mt);
-    const { role, mpg } = getPlayerRoleAndMinutes(state);
-
-    body = `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">${escapeHtml(mt.city)} ${escapeHtml(mt.name)} (${mt.roster.length + 1} Men)</span>
-          <span class="pill sm ${pay > SECOND_APRON ? 'red' : (pay > LUXURY_TAX ? 'accent' : 'green')}">Payroll $${fmt(pay)}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-          <span style="font-size:11px;color:var(--muted)">Cap $${fmt(SALARY_CAP)} • Tax $${fmt(LUXURY_TAX)} • Apron $${fmt(SECOND_APRON)}</span>
-          <button type="button" class="pill sm blue" data-action="set-league-sub" data-sub="frontoffice">${icon('users', 11)} Duo Workout</button>
-        </div>
-        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px">
-          ${(mt.picks || []).map((pk) => `<span class="pill sm">${icon('ticket', 11)} ${escapeHtml(formatPickLabel(pk, mt.id))}</span>`).join('')}
-        </div>
-        <div class="item-list">
-          <div class="row-item highlight">
-            <div class="row-info">
-              <div class="row-title">${escapeHtml(state.player.name)} <span class="pill sm lime">YOU</span></div>
-              <div class="row-desc">${state.player.pos} • Age ${state.player.age} • ${role} (${mpg} MPG) • $${fmt(state.player.contract.annual)}/yr</div>
-            </div>
-            <span class="ovr-chip">${getPlayerOVR(state)}</span>
-          </div>
-          ${mt.roster.map((p, idx) => `
-            <div class="row-item ${idx >= 9 ? 'dim' : ''}">
-              <div class="row-info">
-                <div class="row-title">
-                  ${idx < 5 ? `<span style="color:var(--gold);display:inline-flex">${icon('starFill', 11)}</span>` : ''}
-                  ${escapeHtml(p.name)}
-                  <span class="pill sm">${idx < 5 ? 'START' : (idx < 9 ? 'BENCH' : 'RES')}</span>
-                </div>
-                <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr${p.gp > 0 ? ` • ${(p.pts / p.gp).toFixed(1)} PPG` : ''}</div>
-              </div>
-              <span style="display:flex;gap:4px"><span class="ovr-chip">${p.ovr}</span><span class="pot-chip">${p.pot}P</span></span>
-            </div>`).join('')}
-        </div>
-      </div>`;
+    body = renderRosterCard(state);
   } else if (ui.leagueSub === 'leaders') {
     const top = getAllMVPCandidates(state).slice(0, 12);
     body = `
@@ -372,39 +457,7 @@ export function renderLeagueView(state, ui) {
         ${state.news.slice(0, 10).map((n) => `<div class="news-row">${escapeHtml(n)}</div>`).join('')}
       </div>`;
   } else {
-    // FRONT OFFICE: Duo Workout + Trade Machine + Franchise Staff
-    const staffCard = hasFullControl(state)
-      ? `<div class="card">
-          <div class="card-header"><span class="card-title">${icon('building', 13)} Ownership & Franchise Staff</span><span class="pill sm green">Max Lv.${MAX_STAFF_LEVEL}</span></div>
-          <div class="item-list">
-            ${[
-              { k: 'coach', n: 'Head Coach & Tactics', d: 'Boosts Team OVR & Playoff tactics' },
-              { k: 'analytics', n: 'Player Dev & Analytics', d: '+8% Training XP earned per game' },
-              { k: 'medical', n: 'Performance & Bio-Lab', d: '+5% Training XP & consistency' }
-            ].map((st) => {
-              const lvl = state.staff[st.k] || 1;
-              const maxed = lvl >= MAX_STAFF_LEVEL;
-              const cost = getStaffCost(state, st.k);
-              return `
-                <div class="row-item">
-                  <div class="row-info">
-                    <div class="row-title">${st.n} <span class="ovr-chip">Lv.${lvl}/${MAX_STAFF_LEVEL}</span></div>
-                    <div class="row-desc">${st.d}</div>
-                  </div>
-                  ${maxed
-                    ? `<button type="button" class="buy-btn owned" disabled>MAX</button>`
-                    : `<button type="button" class="buy-btn lime-btn" data-action="buy-staff" data-staff="${st.k}" ${state.cash < cost ? 'disabled' : ''}>$${fmt(cost)}</button>`}
-                </div>`;
-            }).join('')}
-          </div>
-        </div>`
-      : `<div class="lock-card" style="padding:18px 16px">
-          <div class="lock-icon-wrap" style="width:40px;height:40px;margin-bottom:8px">${icon('building', 18)}</div>
-          <div style="font-size:14.5px;font-weight:800;margin-bottom:4px">Minority Ownership Locked</div>
-          <div style="font-size:12px;color:var(--muted);line-height:1.45">Win <b style="color:#FFFFFF">1 NBA Ring</b> OR hit <b style="color:#FFFFFF">90 OVR + $25M Cash</b> to unlock Franchise Staff upgrades.</div>
-        </div>`;
-
-    body = renderDuoWorkoutCard(state, ui) + renderTradeMachineCard(state, ui) + staffCard;
+    body = renderDuoWorkoutCard(state, ui) + renderTradeMachineCard(state, ui) + renderStaffCard(state);
   }
 
   return subBar + body;

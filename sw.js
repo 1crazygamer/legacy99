@@ -1,4 +1,4 @@
-const CACHE_NAME = 'legacy99-v4.4.0';
+const CACHE_NAME = 'legacy99-v4.5.0';
 const APP_ASSETS = [
   './',
   './index.html',
@@ -18,6 +18,7 @@ const APP_ASSETS = [
   './src/engine/tradeEngine.js',
   './src/engine/storage.js',
   './src/ui/icons.js',
+  './src/ui/navDrawer.js',
   './src/ui/creator.js',
   './src/ui/careerView.js',
   './src/ui/leagueView.js',

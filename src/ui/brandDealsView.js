@@ -20,6 +20,17 @@ import {
 } from '../engine/simEngine.js';
 import { icon } from './icons.js';
 
+export function renderBusinessView(state, ui) {
+  const activeSub = (ui && ui.businessSub) || 'deals';
+  const openOffers = (state.sponsorOffers || []).length;
+  const subBar = `
+    <div class="subtabs">
+      <button type="button" class="subtab-btn ${activeSub === 'brand' ? 'active' : ''}" id="sub-biz-brand" data-action="set-business-sub" data-sub="brand">Fashion Label</button>
+      <button type="button" class="subtab-btn ${activeSub === 'deals' ? 'active' : ''}" id="sub-biz-deals" data-action="set-business-sub" data-sub="deals">Endorsements${openOffers > 0 ? ` (${openOffers})` : ''}</button>
+    </div>`;
+  return subBar + (activeSub === 'brand' ? renderBrandView(state) : renderDealsView(state));
+}
+
 export function renderBrandView(state) {
   const b = state.brand;
   const ovr = getPlayerOVR(state);
