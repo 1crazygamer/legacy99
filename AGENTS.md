@@ -7,7 +7,7 @@ LEGACY 99 is a mobile-first, offline-capable NBA & FIBA career simulator PWA bui
 ```text
 legacy99/
 ├── AGENTS.md                  # Architecture reference & engineering invariants
-├── index.html                 # PWA shell, dynamic team aura, compact HUD, 4-tab Liquid Glass dock + floating menu drawer
+├── index.html                 # PWA shell, dynamic team aura, compact HUD, 48px Liquid Glass morphing orb + retractable 4-tab dock
 ├── manifest.json              # Web App Manifest (#000000 OLED standalone PWA, real PNG icons)
 ├── sw.js                      # Network-first Service Worker for instant updates & offline play
 ├── assets/                    # Concept 01 Athletic Monogram icon (SVG + 180/192/512 PNGs for iOS/PWA)
@@ -15,7 +15,7 @@ legacy99/
 ├── styles/
 │   └── main.css               # iOS 26 Liquid Glass × Apple Fitness × NBA 2K27 OLED theme (max-width: 520px)
 └── src/
-    ├── main.js                # App bootstrap, central state store, dynamic team theme, drawer/nested router, event delegation
+    ├── main.js                # App bootstrap, central state store, morphing bubble dock controller, router, event delegation
     ├── data/
     │   ├── archetypes.js      # Position-specific archetypes (PG/SG/SF/PF/C) & OVR formula
     │   ├── badges.js          # 2K-style badge definitions, thresholds, effects, ATTR_META, economy/dilemma catalogs
@@ -35,12 +35,12 @@ legacy99/
         ├── icons.js           # SF-Symbol SVG icon kit, 30-team OLED glow palette, 2K27 shields & injury badges
         ├── creator.js         # Prospect Creator with position-locked archetypes & 2K27 color-coded bars
         ├── careerView.js      # Career tab: Regular, Injury Recovery Card, All-Star, Play-In, Playoffs, FIBA, Draft/FA/Recap
-        ├── leagueView.js      # League tab: Standings/Brackets, Rivalries H2H, Roster, Transactions, Injuries, MVP, Front Office
+        ├── leagueView.js      # League views: Standings/Bracket (nicknames + team dots), Rivalries, Roster, Injuries, MVP, Office
         ├── arenaView.js       # SeatGeek-style top-down SVG Arena Bowl, floating price pins, rafters & Deal Score controls
         ├── draftScoutingView.js # In-Season Scouting Hub (Mock Board + Lv.0-3 Reports) & Interactive Offseason Draft Room
         ├── transactionsView.js # Offseason Moves & Transactions Hub (Top 10 Moves / My Team Moves) + Sign Free Agents card
         ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/rivalries/history
-        ├── navDrawer.js       # Data-driven floating Liquid Glass menu drawer, breadcrumb pill & System views
+        ├── navDrawer.js       # Single-source-of-truth Liquid Glass menu hub (Player/League/Office/Business/System) & minimal headers
         └── modals.js          # iOS bottom sheets: Chemistry Breakdown, Box Score (with DNP footer), Team Inspector, Badges, Backup
 ```
 

@@ -24,12 +24,17 @@ import { renderRivalriesCard } from './leagueView.js';
 export function renderBusinessView(state, ui) {
   const activeSub = (ui && ui.businessSub) || 'deals';
   const openOffers = (state.sponsorOffers || []).length;
+  const header = `
+    <div class="screen-header" id="screen-header">
+      <span class="sh-kicker">BUSINESS <span class="sh-dot">•</span> <b>${activeSub === 'brand' ? 'FASHION LABEL' : 'ENDORSEMENTS'}</b></span>
+      <span class="pill sm ${openOffers > 0 ? 'accent' : ''}">${openOffers > 0 ? `${openOffers} Open Offer${openOffers === 1 ? '' : 's'}` : 'Active'}</span>
+    </div>`;
   const subBar = `
     <div class="subtabs">
       <button type="button" class="subtab-btn ${activeSub === 'brand' ? 'active' : ''}" id="sub-biz-brand" data-action="set-business-sub" data-sub="brand">Fashion Label</button>
       <button type="button" class="subtab-btn ${activeSub === 'deals' ? 'active' : ''}" id="sub-biz-deals" data-action="set-business-sub" data-sub="deals">Endorsements${openOffers > 0 ? ` (${openOffers})` : ''}</button>
     </div>`;
-  return subBar + (activeSub === 'brand' ? renderBrandView(state) : renderDealsView(state));
+  return header + subBar + (activeSub === 'brand' ? renderBrandView(state) : renderDealsView(state));
 }
 
 export function renderBrandView(state) {
@@ -327,6 +332,10 @@ export function renderLegacyView(state) {
   const bFx = getAllBadgeEffects(state.player.attrs);
 
   return `
+    <div class="screen-header" id="screen-header">
+      <span class="sh-kicker">LEGACY <span class="sh-dot">•</span> <b>HALL OF FAME</b></span>
+      <span class="pill sm gold">Season ${state.seasonNum}</span>
+    </div>
     <div class="card hero-card">
       <div class="card-header">
         <span class="card-title">${icon('trophy', 13)} Trophy Case & Honors</span>

@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png" />
-  <link rel="stylesheet" href="./styles/main.css?v=50" />
+  <link rel="stylesheet" href="./styles/main.css?v=51" />
 </head>
 <body>
   <div class="app" id="app">
@@ -55,12 +55,12 @@
       </div>
     </header>
 
-    <!-- Main Scrollable Viewport (scrolls visibly behind floating Liquid Glass dock) -->
+    <!-- Main Scrollable Viewport (scrolls visibly behind Liquid Glass Orb/Dock) -->
     <main class="main" id="main-view"></main>
 
-    <!-- Floating iOS 26 Liquid Glass Bottom Dock: 4 Core Tabs + Detached 46px Menu Circle -->
-    <div class="bottom-dock">
-      <nav class="nav" aria-label="Primary navigation">
+    <!-- Floating iOS 26 Liquid Glass Morphing Bubble Dock: 48px Orb + Retractable 4-Tab Quick Pill -->
+    <div class="bottom-dock" id="bottom-dock" data-dock-state="collapsed">
+      <nav class="nav" id="quick-dock" aria-label="Quick navigation" aria-hidden="true">
         <button class="nav-btn active" id="nav-career" data-action="set-tab" data-tab="career" type="button">
           <span class="nav-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M3 12h18"/><path d="M5.6 5.6c2.8 2.4 2.8 10.4 0 12.8"/><path d="M18.4 5.6c-2.8 2.4-2.8 10.4 0 12.8"/></svg>
@@ -110,6 +110,6 @@
     <div class="modal-box" id="modal-box"></div>
   </div>
 
-  <script type="module" src="./src/main.js?v=50"></script>
+  <script type="module" src="./src/main.js?v=51"></script>
 </body>
 </html>

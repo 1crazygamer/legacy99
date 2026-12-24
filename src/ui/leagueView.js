@@ -33,7 +33,7 @@ import {
   getLeagueInjuryReport,
   getMedicalStaffBenefits
 } from '../engine/injuryEngine.js';
-import { icon, renderInjuryBadge } from './icons.js';
+import { icon, renderInjuryBadge, getTeamTheme } from './icons.js';
 import { renderTransactionsHub, renderSignFreeAgentsCard } from './transactionsView.js';
 
 export function renderDuoWorkoutCard(state, ui) {
@@ -567,115 +567,113 @@ export function renderInjuryReportView(state) {
   return summaryCard + myRoomCard + leagueListCard;
 }
 
-export function renderLeagueView(state, ui) {
-  const injCount = getLeagueInjuryReport(state, getPlayerOVR(state)).length;
-  const subBar = `
-    <div class="subtabs subtabs-scroll">
-      <button type="button" class="subtab-btn ${ui.leagueSub === 'standings' ? 'active' : ''}" data-action="set-league-sub" data-sub="standings">Standings</button>
-      <button type="button" class="subtab-btn ${ui.leagueSub === 'roster' ? 'active' : ''}" data-action="set-league-sub" data-sub="roster">Roster</button>
-      <button type="button" class="subtab-btn ${ui.leagueSub === 'transactions' ? 'active' : ''}" id="sub-league-transactions" data-action="set-league-sub" data-sub="transactions">Transactions</button>
-      <button type="button" class="subtab-btn ${ui.leagueSub === 'injuries' ? 'active' : ''}" id="sub-league-injuries" data-action="set-league-sub" data-sub="injuries">Injuries${injCount > 0 ? ` (${injCount})` : ''}</button>
-      <button type="button" class="subtab-btn ${ui.leagueSub === 'leaders' ? 'active' : ''}" data-action="set-league-sub" data-sub="leaders">MVP</button>
-      <button type="button" class="subtab-btn ${ui.leagueSub === 'frontoffice' ? 'active' : ''}" data-action="set-league-sub" data-sub="frontoffice">Office</button>
+export function renderStandingsView(state, ui) {
+  const conf = ui.standingsConf === 'East' ? 'East' : 'West';
+  const list = getConfStandings(state, conf);
+  const mt = getMyTeam(state);
+
+  let body = `
+    <div class="screen-header" id="screen-header">
+      <span class="sh-kicker">LEAGUE <span class="sh-dot">•</span> <b>STANDINGS</b></span>
+      <span class="pill sm">${state.seasonYear - 1}-${String(state.seasonYear).slice(2)}</span>
+    </div>
+    <div class="subtabs" id="standings-conf-tabs">
+      <button type="button" class="subtab-btn ${conf === 'West' ? 'active' : ''}" id="btn-conf-west" data-action="set-standings-conf" data-conf="West">Western Conf.</button>
+      <button type="button" class="subtab-btn ${conf === 'East' ? 'active' : ''}" id="btn-conf-east" data-action="set-standings-conf" data-conf="East">Eastern Conf.</button>
     </div>`;
 
-  let body = '';
-  if (ui.leagueSub === 'standings') {
-    if (state.phase === 'playoffs' && state.playoffs) {
-      const rNames = ['First Round', 'Conference Semis', 'Conference Finals', 'NBA Finals'];
-      body += `
-        <div class="card">
-          <div class="card-header">
-            <span class="card-title">${icon('trophy', 13)} Playoff Bracket • ${rNames[state.playoffs.round]}</span>
-            <span class="pill sm accent">Best of 7</span>
-          </div>
-          <div class="item-list">
-            ${state.playoffs.series.map((ser) => {
-              const mine = ser.a === state.player.teamId || ser.b === state.player.teamId;
-              const isRiv = mine && !!getActiveRivalry(state, ser.a, ser.b);
-              return `
-                <div class="series-box ${mine ? 'mine' : ''}">
-                  <span><b style="color:var(--muted)">(${ser.sa})</b> <b>${ser.a}</b></span>
-                  <span style="display:inline-flex;align-items:center;gap:6px">
-                    ${isRiv ? `<span class="rivalry-badge sm">${icon('fire', 9)} RIVALRY</span>` : ''}
-                    <span style="font-family:var(--font-rounded);font-weight:900;color:var(--lime)">${ser.wa} – ${ser.wb}</span>
-                  </span>
-                  <span><b>${ser.b}</b> <b style="color:var(--muted)">(${ser.sb})</b></span>
-                </div>`;
-            }).join('')}
-          </div>
-        </div>`;
-    }
-
-    const list = getConfStandings(state, ui.standingsConf);
+  if (state.phase === 'playoffs' && state.playoffs) {
+    const rNames = ['First Round', 'Conference Semis', 'Conference Finals', 'NBA Finals'];
     body += `
       <div class="card">
         <div class="card-header">
-          <span class="card-title">${ui.standingsConf}ern Conf. • Tap Team</span>
-          <div style="display:flex;gap:5px">
-            <button type="button" class="pill sm ${ui.standingsConf === 'West' ? 'lime' : ''}" data-action="set-standings-conf" data-conf="West">West</button>
-            <button type="button" class="pill sm ${ui.standingsConf === 'East' ? 'lime' : ''}" data-action="set-standings-conf" data-conf="East">East</button>
-          </div>
+          <span class="card-title">${icon('trophy', 13)} Playoff Bracket • ${rNames[state.playoffs.round]}</span>
+          <span class="pill sm accent">Best of 7</span>
         </div>
-        <div class="table-row head">
-          <span>#</span><span>Team</span><span style="text-align:center">OVR</span><span style="text-align:right">W-L</span><span style="text-align:right">PCT</span>
+        <div class="item-list">
+          ${state.playoffs.series.map((ser) => {
+            const mine = ser.a === state.player.teamId || ser.b === state.player.teamId;
+            const isRiv = mine && !!getActiveRivalry(state, ser.a, ser.b);
+            return `
+              <div class="series-box ${mine ? 'mine' : ''}">
+                <span><b style="color:var(--muted)">(${ser.sa})</b> <b>${ser.a}</b></span>
+                <span style="display:inline-flex;align-items:center;gap:6px">
+                  ${isRiv ? `<span class="rivalry-badge sm">${icon('fire', 9)} RIVALRY</span>` : ''}
+                  <span style="font-family:var(--font-rounded);font-weight:900;color:var(--lime)">${ser.wa} – ${ser.wb}</span>
+                </span>
+                <span><b>${ser.b}</b> <b style="color:var(--muted)">(${ser.sb})</b></span>
+              </div>`;
+          }).join('')}
         </div>
-        ${list.map((t, i) => {
-          const mine = t.id === state.player.teamId;
-          const isRiv = !mine && !!getActiveRivalry(state, state.player.teamId, t.id);
-          const pct = ((t.w / Math.max(1, t.w + t.l)) * 100).toFixed(0) + '%';
-          const cutClass = i === 5 ? 'playoff-cut' : (i === 9 ? 'playin-cut' : '');
-          return `
-            <div class="table-row clickable ${mine ? 'mine' : ''} ${cutClass}" data-action="inspect-team" data-team-id="${t.id}">
-              <span style="color:var(--muted);font-weight:750">${i + 1}</span>
-              <span style="font-weight:${mine ? 800 : 600};color:${mine ? '#FFFFFF' : 'var(--text-2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:5px">
-                <span style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(t.city)} ${escapeHtml(t.name)}</span>
-                ${isRiv ? `<span class="rivalry-badge xs">${icon('fire', 9)} RIVAL</span>` : ''}
-              </span>
-              <span style="text-align:center;color:var(--gold);font-family:var(--font-rounded);font-weight:800">${Math.round(getTeamOVR(state, t))}</span>
-              <span style="text-align:right;font-weight:700">${t.w}-${t.l}</span>
-              <span style="text-align:right;color:var(--muted)">${pct}</span>
-            </div>`;
-        }).join('')}
-        <div class="cut-legend">
-          <span><b style="color:var(--green)">---</b> Top 6 Playoff Lock</span>
-          <span><b style="color:var(--amber)">---</b> Seeds 7–10 Play-In</span>
-        </div>
-      </div>
-      ${renderRivalriesCard(state, true)}`;
-  } else if (ui.leagueSub === 'roster') {
-    body = renderRosterCard(state);
-  } else if (ui.leagueSub === 'transactions') {
-    body = renderTransactionsHub(state, ui);
-  } else if (ui.leagueSub === 'injuries') {
-    body = renderInjuryReportView(state);
-  } else if (ui.leagueSub === 'leaders') {
-    const top = getAllMVPCandidates(state).slice(0, 12);
-    body = `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">${icon('crown', 13)} NBA MVP Race (${state.seasonYear - 1}-${String(state.seasonYear).slice(2)})</span>
-          <span class="pill sm gold">Top 12</span>
-        </div>
-        ${top.length === 0 ? `<div style="font-size:12.5px;color:var(--muted)">Sim games to populate league leaders.</div>` : `
-          <div class="item-list">
-            ${top.map((p, i) => `
-              <div class="row-item ${p.isUser ? 'highlight' : ''}">
-                <div class="row-info">
-                  <div class="row-title"><span style="color:var(--muted);font-family:var(--font-rounded)">#${i + 1}</span> ${escapeHtml(p.name)} <span class="pill sm">${p.team}</span></div>
-                  <div class="row-desc">${p.ppg.toFixed(1)} PPG • ${p.rpg.toFixed(1)} RPG • ${p.apg.toFixed(1)} APG</div>
-                </div>
-                <span class="ovr-chip">${p.ovr}</span>
-              </div>`).join('')}
-          </div>`}
-      </div>
-      <div class="card">
-        <div class="card-header"><span class="card-title">${icon('sparkles', 13)} League News Feed</span></div>
-        ${state.news.slice(0, 10).map((n) => `<div class="news-row">${escapeHtml(n)}</div>`).join('')}
       </div>`;
-  } else {
-    body = renderDuoWorkoutCard(state, ui) + renderSignFreeAgentsCard(state, ui) + renderTradeMachineCard(state, ui) + renderStaffCard(state);
   }
 
-  return subBar + body;
+  body += `
+    <div class="card" id="standings-table-card">
+      <div class="card-header">
+        <span class="card-title">${conf}ern Conference</span>
+        <span class="pill sm">Tap Team</span>
+      </div>
+      <div class="table-row head">
+        <span>#</span><span>Team</span><span style="text-align:center">OVR</span><span style="text-align:right">W-L</span><span style="text-align:right">PCT</span>
+      </div>
+      ${list.map((t, i) => {
+        const mine = t.id === mt.id;
+        const isRiv = !mine && !!getActiveRivalry(state, mt.id, t.id);
+        const pct = ((t.w / Math.max(1, t.w + t.l)) * 100).toFixed(0) + '%';
+        const cutClass = i === 5 ? 'playoff-cut' : (i === 9 ? 'playin-cut' : '');
+        const theme = getTeamTheme(t.id);
+        return `
+          <div class="table-row clickable ${mine ? 'mine' : ''} ${cutClass}" data-action="inspect-team" data-team-id="${t.id}">
+            <span style="color:var(--muted);font-weight:750">${i + 1}</span>
+            <span class="st-team-cell" style="font-weight:${mine ? 800 : 650};color:${mine ? '#FFFFFF' : 'var(--text-2)'}">
+              <span class="st-abbr-pill" style="--st-hex:${theme.primary};--st-rgb:${theme.rgb}">
+                <span class="st-team-dot"></span>${t.id}
+              </span>
+              <span class="st-team-name">${escapeHtml(t.name)}</span>
+              ${isRiv ? `<span class="rivalry-badge xs">${icon('fire', 9)} RIVAL</span>` : ''}
+            </span>
+            <span style="text-align:center;color:var(--gold);font-family:var(--font-rounded);font-weight:800">${Math.round(getTeamOVR(state, t))}</span>
+            <span style="text-align:right;font-weight:700">${t.w}-${t.l}</span>
+            <span style="text-align:right;color:var(--muted)">${pct}</span>
+          </div>`;
+      }).join('')}
+      <div class="cut-legend">
+        <span><b style="color:var(--green)">---</b> Top 6 Playoff Lock</span>
+        <span><b style="color:var(--amber)">---</b> Seeds 7–10 Play-In</span>
+      </div>
+    </div>
+    ${renderRivalriesCard(state, true)}`;
+
+  return body;
+}
+
+export function renderMVPLeadersView(state) {
+  const top = getAllMVPCandidates(state).slice(0, 12);
+  return `
+    <div class="card" id="mvp-leaders-card">
+      <div class="card-header">
+        <span class="card-title">${icon('crown', 13)} NBA MVP Race (${state.seasonYear - 1}-${String(state.seasonYear).slice(2)})</span>
+        <span class="pill sm gold">Top 12</span>
+      </div>
+      ${top.length === 0 ? `<div style="font-size:12.5px;color:var(--muted)">Sim games to populate league leaders.</div>` : `
+        <div class="item-list">
+          ${top.map((p, i) => `
+            <div class="row-item ${p.isUser ? 'highlight' : ''}">
+              <div class="row-info">
+                <div class="row-title"><span style="color:var(--muted);font-family:var(--font-rounded)">#${i + 1}</span> ${escapeHtml(p.name)} <span class="pill sm">${p.team}</span></div>
+                <div class="row-desc">${p.ppg.toFixed(1)} PPG • ${p.rpg.toFixed(1)} RPG • ${p.apg.toFixed(1)} APG</div>
+              </div>
+              <span class="ovr-chip">${p.ovr}</span>
+            </div>`).join('')}
+        </div>`}
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">${icon('sparkles', 13)} League News Feed</span></div>
+      ${state.news.slice(0, 10).map((n) => `<div class="news-row">${escapeHtml(n)}</div>`).join('')}
+    </div>`;
+}
+
+export function renderLeagueView(state, ui) {
+  return renderStandingsView(state, ui);
 }

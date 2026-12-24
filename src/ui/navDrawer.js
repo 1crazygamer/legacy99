@@ -59,7 +59,7 @@ export const NAV_SECTIONS = [
         icon: 'sliders',
         parentTab: 'career',
         nested: true,
-        crumb: ['Player', 'Attributes & Badges'],
+        crumb: ['PLAYER', 'ATTRIBUTES & BADGES'],
         getBadge: (s) => {
           const canUp = ATTR_META.some((m) => {
             const c = getAttrCost(s, m.k);
@@ -74,7 +74,7 @@ export const NAV_SECTIONS = [
         icon: 'boxScore',
         parentTab: 'career',
         nested: true,
-        crumb: ['Player', 'Box Score Logs'],
+        crumb: ['PLAYER', 'BOX SCORE LOGS'],
         getBadge: (s) => s.gameLogs.length > 0 ? { text: String(s.gameLogs.length), tone: '' } : null
       },
       {
@@ -83,7 +83,7 @@ export const NAV_SECTIONS = [
         icon: 'users',
         parentTab: 'career',
         nested: true,
-        crumb: ['Player', 'Duo Workouts'],
+        crumb: ['PLAYER', 'DUO WORKOUTS'],
         getBadge: (s) => {
           if (isPlayerInjured(s.player)) return { text: 'Injured', tone: 'red' };
           const mt = getMyTeam(s);
@@ -91,6 +91,66 @@ export const NAV_SECTIONS = [
           if (ready) return { text: 'Ready', tone: 'green' };
           return (s.duoWorkoutCooldown || 0) > 0 ? { text: `${s.duoWorkoutCooldown}G`, tone: '' } : null;
         }
+      }
+    ]
+  },
+  {
+    id: 'league',
+    title: 'LEAGUE',
+    items: [
+      {
+        id: 'league-standings',
+        label: 'Standings & Bracket',
+        icon: 'league',
+        parentTab: 'league',
+        nested: false,
+        getBadge: (s) => {
+          const mt = getMyTeam(s);
+          return { text: `${mt.w}-${mt.l}`, tone: 'blue' };
+        }
+      },
+      {
+        id: 'league-roster',
+        label: 'Team Roster',
+        icon: 'users',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['LEAGUE', 'TEAM ROSTER'],
+        getBadge: (s) => ({ text: `${getMyTeam(s).roster.length + 1} Men`, tone: '' })
+      },
+      {
+        id: 'fo-transactions',
+        label: 'League Transactions',
+        icon: 'sparkles',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['LEAGUE', 'TRANSACTIONS'],
+        getBadge: (s) => {
+          const { moves } = getTop10Moves(s);
+          return moves.length > 0 ? { text: `Top ${moves.length}`, tone: 'lime' } : null;
+        }
+      },
+      {
+        id: 'fo-injuries',
+        label: 'Injury Report',
+        icon: 'medicalCross',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['LEAGUE', 'INJURY REPORT'],
+        getBadge: (s) => {
+          const count = getLeagueInjuryReport(s, getPlayerOVR(s)).length;
+          return count > 0
+            ? { text: `${count} Out`, tone: isPlayerInjured(s.player) ? 'red' : 'accent' }
+            : { text: 'Healthy', tone: 'green' };
+        }
+      },
+      {
+        id: 'league-leaders',
+        label: 'MVP Race & News',
+        icon: 'crown',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['LEAGUE', 'MVP RACE & NEWS']
       }
     ]
   },
@@ -104,7 +164,7 @@ export const NAV_SECTIONS = [
         icon: 'tactics',
         parentTab: 'league',
         nested: true,
-        crumb: ['Front Office', 'Rotation & Tactics'],
+        crumb: ['FRONT OFFICE', 'ROTATION & TACTICS'],
         getBadge: (s) => ({ text: `OVR ${Math.round(getTeamOVR(s, getMyTeam(s)))}`, tone: 'blue' })
       },
       {
@@ -113,7 +173,7 @@ export const NAV_SECTIONS = [
         icon: 'scout',
         parentTab: 'league',
         nested: true,
-        crumb: ['Front Office', 'Scouting & Draft'],
+        crumb: ['FRONT OFFICE', 'SCOUTING & DRAFT'],
         getBadge: (s) => {
           const sc = ensureDraftScoutingState(s);
           if (!canScoutAndDraft(s)) return { text: 'Mock Board', tone: '' };
@@ -128,7 +188,7 @@ export const NAV_SECTIONS = [
         icon: 'arena',
         parentTab: 'league',
         nested: true,
-        crumb: ['Front Office', 'Arena & Ticketing'],
+        crumb: ['FRONT OFFICE', 'ARENA & TICKETING'],
         getBadge: (s) => {
           const m = evaluateArenaMetrics(s, { contextMode: 'live' });
           const pct = Math.round(m.attendancePct);
@@ -139,42 +199,16 @@ export const NAV_SECTIONS = [
         }
       },
       {
-        id: 'fo-transactions',
-        label: 'League Transactions',
-        icon: 'sparkles',
-        parentTab: 'league',
-        nested: true,
-        crumb: ['Front Office', 'Transactions'],
-        getBadge: (s) => {
-          const { moves } = getTop10Moves(s);
-          return moves.length > 0 ? { text: `Top ${moves.length}`, tone: 'lime' } : null;
-        }
-      },
-      {
         id: 'fo-freeagency',
         label: 'Sign Free Agents',
         icon: 'deals',
         parentTab: 'league',
         nested: true,
-        crumb: ['Front Office', 'Free Agency'],
+        crumb: ['FRONT OFFICE', 'FREE AGENCY'],
         getBadge: (s) => {
           const poolCount = (s.freeAgencyPool || []).length;
           if (!hasInfluence(s)) return { text: 'Locked', tone: '' };
           return poolCount > 0 ? { text: `${poolCount} Pool`, tone: 'green' } : { text: 'Open', tone: '' };
-        }
-      },
-      {
-        id: 'fo-injuries',
-        label: 'Injury Report',
-        icon: 'medicalCross',
-        parentTab: 'league',
-        nested: true,
-        crumb: ['Front Office', 'Injury Report'],
-        getBadge: (s) => {
-          const count = getLeagueInjuryReport(s, getPlayerOVR(s)).length;
-          return count > 0
-            ? { text: `${count} Out`, tone: isPlayerInjured(s.player) ? 'red' : 'accent' }
-            : { text: 'Healthy', tone: 'green' };
         }
       },
       {
@@ -183,7 +217,7 @@ export const NAV_SECTIONS = [
         icon: 'swap',
         parentTab: 'league',
         nested: true,
-        crumb: ['Front Office', 'Trade Machine'],
+        crumb: ['FRONT OFFICE', 'TRADE MACHINE'],
         getBadge: (s) => {
           if (!hasInfluence(s)) return { text: 'Locked', tone: '' };
           const left = Math.max(0, MAX_TRADES_PER_SEASON - (s.tradesThisSeason || 0));
@@ -196,7 +230,7 @@ export const NAV_SECTIONS = [
         icon: 'building',
         parentTab: 'league',
         nested: true,
-        crumb: ['Front Office', 'Staff & Ownership'],
+        crumb: ['FRONT OFFICE', 'STAFF & OWNERSHIP'],
         getBadge: (s) => hasFullControl(s)
           ? { text: `Lv.${s.staff.coach}/${MAX_STAFF_LEVEL}`, tone: 'green' }
           : { text: 'Locked', tone: '' }
@@ -246,12 +280,23 @@ export const NAV_SECTIONS = [
     title: 'SYSTEM',
     items: [
       {
+        id: 'legacy-hub',
+        label: 'Legacy & Trophy Room',
+        icon: 'legacy',
+        parentTab: 'legacy',
+        nested: false,
+        getBadge: (s) => {
+          const rings = s.player?.careerStats?.rings || 0;
+          return rings > 0 ? { text: `${rings} Ring${rings === 1 ? '' : 's'}`, tone: 'gold' } : null;
+        }
+      },
+      {
         id: 'sys-settings',
         label: 'Dynasty & Career Settings',
         icon: 'settings',
         parentTab: 'legacy',
         nested: true,
-        crumb: ['System', 'Career Settings']
+        crumb: ['SYSTEM', 'CAREER SETTINGS']
       },
       {
         id: 'sys-backup',
@@ -259,7 +304,7 @@ export const NAV_SECTIONS = [
         icon: 'backup',
         parentTab: 'legacy',
         nested: true,
-        crumb: ['System', 'Save Backup']
+        crumb: ['SYSTEM', 'SAVE BACKUP']
       },
       {
         id: 'sys-reset',
@@ -283,6 +328,8 @@ export function findNavRoute(routeId) {
 export function isDrawerItemActive(item, ui) {
   if (ui.nestedRoute) return ui.nestedRoute === item.id;
   if (item.id === 'career-hub') return ui.tab === 'career';
+  if (item.id === 'league-standings') return ui.tab === 'league';
+  if (item.id === 'legacy-hub') return ui.tab === 'legacy';
   if (item.id === 'biz-brand') return ui.tab === 'business' && ui.businessSub === 'brand';
   if (item.id === 'biz-deals') return ui.tab === 'business' && ui.businessSub === 'deals';
   return false;
@@ -303,7 +350,7 @@ export function hasDrawerActionReady(state) {
   const canBuyArena = !canControlArenaPricing(state) && getPlayerOVR(state) >= ARENA_RIGHTS_MIN_OVR && state.cash >= ARENA_RIGHTS_COST;
   const sc = ensureDraftScoutingState(state);
   const canScout = canScoutAndDraft(state) && sc.points >= 20;
-  return canDuo || hasOffer || canUp || canDrop || canBuyArena || canScout || isPlayerInjured(state.player);
+  return !!state.pendingDilemma || canDuo || hasOffer || canUp || canDrop || canBuyArena || canScout || isPlayerInjured(state.player);
 }
 
 export function renderNavDrawer(state, ui) {
@@ -361,16 +408,12 @@ export function renderBreadcrumbBar(ui) {
       : (route.parentTab === 'business' ? 'Business' : 'Legacy'));
 
   return `
-    <div class="breadcrumb-bar" id="breadcrumb-bar">
+    <div class="screen-header nested" id="breadcrumb-bar" aria-label="Current location">
       <button type="button" class="glass-back-pill" id="btn-nested-back" data-action="exit-nested" data-parent-tab="${route.parentTab}">
-        ${icon('chevronLeft', 15)}
+        ${icon('chevronLeft', 14)}
         <span>${parentName}</span>
       </button>
-      <div class="breadcrumb-trail" aria-label="Current location">
-        <span class="crumb-parent">${escapeHtml(sectionLbl)}</span>
-        <span class="crumb-sep">/</span>
-        <span class="crumb-current">${escapeHtml(screenLbl)}</span>
-      </div>
+      <span class="sh-kicker right">${escapeHtml(sectionLbl)} <span class="sh-dot">•</span> <b>${escapeHtml(screenLbl)}</b></span>
     </div>`;
 }
 
@@ -387,7 +430,7 @@ export function renderSystemSettingsView(state) {
     <div class="card hero-card">
       <div class="card-header">
         <span class="card-title">${icon('settings', 13)} Dynasty & Career Profile</span>
-        <span class="pill sm lime">v5.0</span>
+        <span class="pill sm lime">v5.1</span>
       </div>
       <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">
         ${escapeHtml(p.name)} #${escapeHtml(p.jersey)} ${nat.flag}

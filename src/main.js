@@ -83,6 +83,8 @@ import {
 } from './ui/careerView.js';
 import {
   renderLeagueView,
+  renderRosterCard,
+  renderMVPLeadersView,
   renderDuoWorkoutCard,
   renderTradeMachineCard,
   renderStaffCard,
@@ -111,10 +113,13 @@ import {
   openImportModal,
   openNewCareerModal,
   openOfflineEarningsModal
-} from './ui/modals.js?v=50';
+} from './ui/modals.js?v=51';
 import { getTeamTheme } from './ui/icons.js';
 
 let state = null;
+let dockLastScrollTop = 0;
+let dockExpandGuardUntil = 0;
+let orbAbsorbTimer = null;
 
 const ui = {
   tab: 'career',
@@ -137,6 +142,7 @@ const ui = {
   draftShowTrade: false,
   nestedRoute: null,
   drawerOpen: false,
+  dockExpanded: false,
   standingsConf: 'West',
   allStarTab: null,
   duoPartnerId: '',
@@ -190,8 +196,50 @@ function syncActiveNavPill(activeTab) {
   if (navBtn) navBtn.classList.add('active');
 }
 
+function expandQuickDock() {
+  const dock = document.getElementById('bottom-dock');
+  const nav = document.getElementById('quick-dock');
+  const view = document.getElementById('main-view');
+  ui.dockExpanded = true;
+  dockExpandGuardUntil = performance.now() + 240;
+  dockLastScrollTop = view ? view.scrollTop : 0;
+  if (orbAbsorbTimer) {
+    clearTimeout(orbAbsorbTimer);
+    orbAbsorbTimer = null;
+  }
+  if (dock) {
+    dock.classList.remove('orb-absorb');
+    dock.classList.add('expanded');
+    dock.setAttribute('data-dock-state', 'expanded');
+  }
+  if (nav) nav.setAttribute('aria-hidden', 'false');
+}
+
+function collapseQuickDock(withPulse = true) {
+  if (!ui.dockExpanded) return;
+  const dock = document.getElementById('bottom-dock');
+  const nav = document.getElementById('quick-dock');
+  ui.dockExpanded = false;
+  if (dock) {
+    dock.classList.remove('expanded');
+    dock.setAttribute('data-dock-state', 'collapsed');
+    if (withPulse) {
+      dock.classList.remove('orb-absorb');
+      void dock.offsetWidth;
+      dock.classList.add('orb-absorb');
+      if (orbAbsorbTimer) clearTimeout(orbAbsorbTimer);
+      orbAbsorbTimer = setTimeout(() => {
+        dock.classList.remove('orb-absorb');
+        orbAbsorbTimer = null;
+      }, 360);
+    }
+  }
+  if (nav) nav.setAttribute('aria-hidden', 'true');
+}
+
 function openNavDrawer() {
   if (!state) return;
+  collapseQuickDock(false);
   ui.drawerOpen = true;
   const sheet = document.getElementById('drawer-sheet');
   const bg = document.getElementById('drawer-bg');
@@ -287,6 +335,8 @@ function renderNestedView(routeId) {
     case 'player-skills': return renderSkillsNestedView(state, ui);
     case 'player-logs': return renderBoxLogsCard(state);
     case 'player-duo': return renderDuoWorkoutCard(state, ui);
+    case 'league-roster': return renderRosterCard(state);
+    case 'league-leaders': return renderMVPLeadersView(state);
     case 'fo-rotation': return renderRotationTacticsView(state);
     case 'fo-scouting': return renderScoutingHubView(state, ui);
     case 'fo-arena': return renderArenaView(state, ui);
@@ -332,16 +382,24 @@ function renderAll() {
   }
 }
 
-function setTab(tab) {
+function setTab(tab, opts = {}) {
   ui.tab = tab;
   ui.nestedRoute = null;
   closeNavDrawer();
   renderAll();
   const view = document.getElementById('main-view');
   if (view) view.scrollTop = 0;
+  dockLastScrollTop = 0;
+  if (opts.expandDock) {
+    expandQuickDock();
+  } else if (opts.keepDock && ui.dockExpanded) {
+    dockExpandGuardUntil = performance.now() + 240;
+  } else if (opts.collapseDock) {
+    collapseQuickDock(false);
+  }
 }
 
-function navigateToRoute(routeId) {
+function navigateToRoute(routeId, opts = {}) {
   const route = findNavRoute(routeId);
   if (!route) return;
   closeNavDrawer();
@@ -351,10 +409,12 @@ function navigateToRoute(routeId) {
     renderAll();
     const view = document.getElementById('main-view');
     if (view) view.scrollTop = 0;
+    dockLastScrollTop = 0;
+    if (opts.fromDrawer) expandQuickDock();
   } else {
     if (route.businessSub) ui.businessSub = route.businessSub;
     ui.nestedRoute = null;
-    setTab(route.parentTab);
+    setTab(route.parentTab, { expandDock: !!opts.fromDrawer });
   }
 }
 
@@ -398,7 +458,7 @@ const creator = createPlayerCreator((cfg) => {
   closeNavDrawer();
   clearTradeSelection();
   saveState(state);
-  setTab('career');
+  setTab('career', { collapseDock: true });
   const c = getCountry(cfg.nat);
   toast(`Drafted by ${mt.city} ${mt.name}! Representing ${c.flag} ${c.name}.`);
 });
@@ -435,15 +495,15 @@ function handleAction(btn) {
       break;
 
     case 'nav-route':
-      navigateToRoute(btn.dataset.route);
+      navigateToRoute(btn.dataset.route, { fromDrawer: !!btn.closest('#drawer-sheet') });
       break;
 
     case 'exit-nested':
-      setTab(btn.dataset.parentTab || ui.tab);
+      setTab(btn.dataset.parentTab || ui.tab, { collapseDock: true });
       break;
 
     case 'set-tab':
-      setTab(btn.dataset.tab);
+      setTab(btn.dataset.tab, { keepDock: !!btn.closest('#quick-dock') });
       break;
 
     case 'set-career-sub':
@@ -1058,6 +1118,33 @@ function updateArenaLiveReadouts(zoneId) {
 
 function bindEvents() {
   const appEl = document.getElementById('app');
+  const mainView = document.getElementById('main-view');
+
+  if (mainView) {
+    // Retract Quick Dock Pill back into the 48px Hamburger Orb on scroll (> 8px)
+    mainView.addEventListener('scroll', () => {
+      if (!ui.dockExpanded) return;
+      if (performance.now() < dockExpandGuardUntil) {
+        dockLastScrollTop = mainView.scrollTop;
+        return;
+      }
+      if (Math.abs(mainView.scrollTop - dockLastScrollTop) > 8) {
+        collapseQuickDock(true);
+      }
+    }, { passive: true });
+
+    // Retract Quick Dock Pill immediately on any tap/click on a button, card, toggle, slider, or row inside .main
+    mainView.addEventListener('click', (e) => {
+      if (!ui.dockExpanded || performance.now() < dockExpandGuardUntil) return;
+      if (e.target && e.target.closest('button, a, input, select, [data-action], .card, .row-item, .table-row, .arena-zone, .arena-pin')) {
+        collapseQuickDock(true);
+      }
+    }, { capture: true });
+
+    mainView.addEventListener('input', () => {
+      if (ui.dockExpanded) collapseQuickDock(true);
+    }, { capture: true });
+  }
 
   appEl.addEventListener('click', (e) => {
     const drawerBg = document.getElementById('drawer-bg');
