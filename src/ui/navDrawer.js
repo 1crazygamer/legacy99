@@ -31,12 +31,11 @@ import {
   ARENA_RIGHTS_COST
 } from '../engine/arenaEngine.js';
 import { getTop10Moves } from '../engine/freeAgencyEngine.js';
+import { canScoutAndDraft, ensureDraftScoutingState } from '../engine/draftScoutingEngine.js';
 import { icon, ATTR_COLORS } from './icons.js';
 
 /**
  * Data-driven Navigation Registry.
- * Upcoming modules (e.g. Scouting & Draft) can be added here
- * with zero boilerplate and zero dead buttons.
  */
 export const NAV_SECTIONS = [
   {
@@ -107,6 +106,21 @@ export const NAV_SECTIONS = [
         nested: true,
         crumb: ['Front Office', 'Rotation & Tactics'],
         getBadge: (s) => ({ text: `OVR ${Math.round(getTeamOVR(s, getMyTeam(s)))}`, tone: 'blue' })
+      },
+      {
+        id: 'fo-scouting',
+        label: 'Scouting & Draft',
+        icon: 'scout',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['Front Office', 'Scouting & Draft'],
+        getBadge: (s) => {
+          const sc = ensureDraftScoutingState(s);
+          if (!canScoutAndDraft(s)) return { text: 'Mock Board', tone: '' };
+          return sc.points >= 10
+            ? { text: `${sc.points} SP`, tone: 'sky' }
+            : { text: `${sc.points} SP`, tone: '' };
+        }
       },
       {
         id: 'fo-arena',
@@ -287,7 +301,9 @@ export function hasDrawerActionReady(state) {
     (b.dropsThisSeason || 0) < MAX_DROPS_PER_SEASON &&
     BRAND_DROPS.some((d) => state.cash >= d.launchCost && state.fans >= d.reqFans);
   const canBuyArena = !canControlArenaPricing(state) && getPlayerOVR(state) >= ARENA_RIGHTS_MIN_OVR && state.cash >= ARENA_RIGHTS_COST;
-  return canDuo || hasOffer || canUp || canDrop || canBuyArena || isPlayerInjured(state.player);
+  const sc = ensureDraftScoutingState(state);
+  const canScout = canScoutAndDraft(state) && sc.points >= 20;
+  return canDuo || hasOffer || canUp || canDrop || canBuyArena || canScout || isPlayerInjured(state.player);
 }
 
 export function renderNavDrawer(state, ui) {
@@ -371,7 +387,7 @@ export function renderSystemSettingsView(state) {
     <div class="card hero-card">
       <div class="card-header">
         <span class="card-title">${icon('settings', 13)} Dynasty & Career Profile</span>
-        <span class="pill sm lime">v4.9</span>
+        <span class="pill sm lime">v5.0</span>
       </div>
       <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">
         ${escapeHtml(p.name)} #${escapeHtml(p.jersey)} ${nat.flag}

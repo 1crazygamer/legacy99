@@ -39,6 +39,7 @@ import {
   renderInjuryBadge
 } from './icons.js';
 import { renderTransactionsHub, renderSignFreeAgentsCard } from './transactionsView.js';
+import { renderDraftRoomView, renderDraftRecapCard } from './draftScoutingView.js';
 
 const ATTR_DISPLAY_ORDER = ['finishing', 'shooting', 'playmaking', 'perimDef', 'intDef', 'athleticism'];
 
@@ -247,6 +248,10 @@ function renderOffseasonView(state, ui = {}) {
     return renderTransactionsHub(state, ui, { isOffseasonRecap: true });
   }
 
+  if (os.step === 'draft_room' && os.draftRoom) {
+    return renderDraftRoomView(state, ui);
+  }
+
   if (os.step === 'fiba_invite') {
     const cleanAwards = (os.awardsWon || []).map((a) => a.replace(/[^\x20-\x7E]/g, '').trim()).filter(Boolean);
     return `
@@ -403,50 +408,7 @@ function renderOffseasonView(state, ui = {}) {
 
     ${renderSignFreeAgentsCard(state, ui)}
 
-    ${myTeamPicks.length > 0 ? `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">${icon('ticket', 13)} ${p.teamId} Draft Selections</span>
-          <span class="pill sm gold">${myTeamPicks.length} Owned</span>
-        </div>
-        <div class="item-list">
-          ${myTeamPicks.map((d) => `
-            <div class="row-item">
-              <div class="row-info">
-                <div class="row-title">
-                  <span style="color:var(--gold);font-family:var(--font-rounded)">#${d.pick}</span>
-                  ${escapeHtml(d.player.name)}
-                  ${d.viaTrade ? `<span class="pill sm blue">via ${d.origTeamId}</span>` : ''}
-                </div>
-                <div class="row-desc">${d.player.pos} • Round ${d.round} • Age 19 • 4yr Rookie Scale</div>
-              </div>
-              <span style="display:flex;gap:4px"><span class="ovr-chip">${d.player.ovr}</span><span class="pot-chip">${d.player.pot}P</span></span>
-            </div>`).join('')}
-        </div>
-      </div>` : ''}
-
-    ${topLottery.length > 0 ? `
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">${state.seasonYear} NBA Draft Top 10</span>
-          <span class="pill sm blue">Owned Picks</span>
-        </div>
-        <div class="item-list">
-          ${topLottery.map((d) => `
-            <div class="row-item ${d.ownerTeamId === p.teamId ? 'highlight' : ''}">
-              <div class="row-info">
-                <div class="row-title">
-                  <span style="color:var(--gold);font-family:var(--font-rounded)">#${d.pick}</span>
-                  ${escapeHtml(d.player.name)}
-                  <span class="pill sm">${d.ownerTeamId}</span>
-                  ${d.viaTrade ? `<span class="pill sm blue">via ${d.origTeamId}</span>` : ''}
-                </div>
-                <div class="row-desc">${d.player.pos} • Age 19 • ${escapeHtml(d.ownerTeamName)}</div>
-              </div>
-              <span style="display:flex;gap:4px"><span class="ovr-chip">${d.player.ovr}</span><span class="pot-chip">${d.player.pot}P</span></span>
-            </div>`).join('')}
-        </div>
-      </div>` : ''}`;
+    ${renderDraftRecapCard(state)}`;
 }
 
 export function renderAttributesCard(state) {

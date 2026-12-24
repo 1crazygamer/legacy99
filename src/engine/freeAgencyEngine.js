@@ -701,6 +701,10 @@ export function openOffseasonFreeAgency(state, hooks = {}) {
     const prof = getTeamStatusProfile(state, team);
 
     for (const p of (team.roster || [])) {
+      if (p.justDrafted) {
+        nonExpiring.push(p);
+        continue;
+      }
       p.yearsLeft = Math.max(0, (p.yearsLeft || 1) - 1);
       if (p.yearsLeft > 0) nonExpiring.push(p);
       else expiring.push(p);

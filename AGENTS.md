@@ -24,6 +24,7 @@ legacy99/
     ├── engine/
     │   ├── arenaEngine.js     # 30 NBA arenas, 5 seating tiers, SeatGeek Deal Scores, dynamic demand & Home-Court Advantage
     │   ├── chemistryRivalry.js # 5-tier Team Chemistry engine (OVR/FG%/APG/TOV/4Q clutch/Duo) & Organic Franchise Rivalries
+    │   ├── draftScoutingEngine.js # 60-prospect annual Draft Class, Lv.0-3 Scouting, NBA Lottery & Interactive Draft Room
     │   ├── freeAgencyEngine.js # AI contract yearsLeft, FA Pool, smart AI signings, AI trades, GM FA pitching & Transactions ledger
     │   ├── injuryEngine.js    # Realistic NBA Injury System (4 tiers, Bio-Lab medical bonus, Play Through Pain, DNP recovery)
     │   ├── simEngine.js       # Rotation builder, possession-budget detailed box scores, fast AI-vs-AI sim
@@ -36,6 +37,7 @@ legacy99/
         ├── careerView.js      # Career tab: Regular, Injury Recovery Card, All-Star, Play-In, Playoffs, FIBA, Draft/FA/Recap
         ├── leagueView.js      # League tab: Standings/Brackets, Rivalries H2H, Roster, Transactions, Injuries, MVP, Front Office
         ├── arenaView.js       # SeatGeek-style top-down SVG Arena Bowl, floating price pins, rafters & Deal Score controls
+        ├── draftScoutingView.js # In-Season Scouting Hub (Mock Board + Lv.0-3 Reports) & Interactive Offseason Draft Room
         ├── transactionsView.js # Offseason Moves & Transactions Hub (Top 10 Moves / My Team Moves) + Sign Free Agents card
         ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/rivalries/history
         ├── navDrawer.js       # Data-driven floating Liquid Glass menu drawer, breadcrumb pill & System views
@@ -69,11 +71,11 @@ Every engine and UI module MUST preserve the following invariants:
 
 ### 2.4 State Machine & Season Lifecycle
 The `state.phase` state machine flows strictly along:
-1. `regular` (Games `0 -> 45`, Trade Deadline at Game 52)
+1. `regular` (Games `0 -> 45`, Trade Deadline at Game 52, in-season Scouting Points accrued every game)
 2. `allstar` (Mid-season All-Star Weekend after Game 45; sets `state.allStarDone = true` and resumes `regular` at Game 45 -> 82)
 3. `playin` (NBA Play-In Tournament for seeds `7–10` in both conferences: `7v8` -> #7 seed; `9v10` winner vs `7v8` loser -> #8 seed)
 4. `playoffs` (16-team Best-of-7 bracket: First Round -> Conf Semis -> Conf Finals -> NBA Finals)
-5. `offseason` (`step`: `'fiba_invite'` -> `'fiba_play'` (if accepted) -> `'draft_fa'` -> `'recap'` -> `startNextSeason()` back to `regular`)
+5. `offseason` (`step`: `'fiba_invite'` -> `'fiba_play'` (if accepted) -> `'draft_room'` (if GM/Draft authority unlocked & owns picks, else auto-sim) -> `'draft_fa'` -> `'recap'` -> `startNextSeason()` back to `regular`)
 
 ### 2.5 Position-Specific Archetypes & Build Ceilings
 - Archetypes in `src/data/archetypes.js` are partitioned strictly by position (`PG`, `SG`, `SF`, `PF`, `C`).

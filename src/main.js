@@ -43,6 +43,7 @@ import {
   declineFiba,
   simFibaGame,
   proceedToDraftAndFA,
+  finalizeDraftAndOpenFreeAgency,
   proceedToOffseasonRecap,
   acceptContractOffer,
   startNextSeason
@@ -65,6 +66,15 @@ import {
   acquireArenaTicketingRights
 } from './engine/arenaEngine.js';
 import { pitchFreeAgent } from './engine/freeAgencyEngine.js';
+import {
+  scoutProspect,
+  simDraftToNextUserPick,
+  simSingleDraftPick,
+  simRemainingDraftPicks,
+  userDraftProspect,
+  userAutoPickCurrentSlot,
+  executeDraftPickTrade
+} from './engine/draftScoutingEngine.js';
 import { createPlayerCreator } from './ui/creator.js';
 import {
   renderCareerView,
@@ -81,6 +91,7 @@ import {
 } from './ui/leagueView.js';
 import { renderArenaView } from './ui/arenaView.js';
 import { renderTransactionsHub, renderSignFreeAgentsCard } from './ui/transactionsView.js';
+import { renderScoutingHubView } from './ui/draftScoutingView.js';
 import { renderBusinessView, renderLegacyView } from './ui/brandDealsView.js';
 import {
   findNavRoute,
@@ -100,7 +111,7 @@ import {
   openImportModal,
   openNewCareerModal,
   openOfflineEarningsModal
-} from './ui/modals.js?v=49';
+} from './ui/modals.js?v=50';
 import { getTeamTheme } from './ui/icons.js';
 
 let state = null;
@@ -116,6 +127,14 @@ const ui = {
   faTargetId: '',
   faOfferPreset: 'market',
   faOfferYears: 0,
+  scoutRound: 'r1',
+  scoutPos: 'ALL',
+  scoutSelectedId: '',
+  draftTab: 'avail',
+  draftPos: 'ALL',
+  draftSort: 'mock',
+  draftBoardRound: 1,
+  draftShowTrade: false,
   nestedRoute: null,
   drawerOpen: false,
   standingsConf: 'West',
@@ -269,6 +288,7 @@ function renderNestedView(routeId) {
     case 'player-logs': return renderBoxLogsCard(state);
     case 'player-duo': return renderDuoWorkoutCard(state, ui);
     case 'fo-rotation': return renderRotationTacticsView(state);
+    case 'fo-scouting': return renderScoutingHubView(state, ui);
     case 'fo-arena': return renderArenaView(state, ui);
     case 'fo-transactions': return renderTransactionsHub(state, ui);
     case 'fo-freeagency': return renderSignFreeAgentsCard(state, ui);
@@ -550,8 +570,116 @@ function handleAction(btn) {
       commitAndRender();
       break;
 
+    case 'set-scout-round':
+      ui.scoutRound = btn.dataset.round || 'r1';
+      renderAll();
+      break;
+
+    case 'set-scout-pos':
+      ui.scoutPos = btn.dataset.pos || 'ALL';
+      renderAll();
+      break;
+
+    case 'select-scout-prospect': {
+      const pid = btn.dataset.prospectId || '';
+      ui.scoutSelectedId = ui.scoutSelectedId === pid ? '' : pid;
+      renderAll();
+      break;
+    }
+
+    case 'scout-prospect': {
+      const res = scoutProspect(state, btn.dataset.prospectId, hooks);
+      if (!res.ok) toast(res.message);
+      else commitAndRender();
+      break;
+    }
+
+    case 'set-draft-tab':
+      ui.draftTab = btn.dataset.tab === 'board' ? 'board' : 'avail';
+      renderAll();
+      break;
+
+    case 'set-draft-pos':
+      ui.draftPos = btn.dataset.pos || 'ALL';
+      renderAll();
+      break;
+
+    case 'set-draft-sort':
+      ui.draftSort = btn.dataset.sort || 'mock';
+      renderAll();
+      break;
+
+    case 'set-draft-board-round':
+      ui.draftBoardRound = Number(btn.dataset.round) === 2 ? 2 : 1;
+      renderAll();
+      break;
+
+    case 'toggle-draft-trade':
+      ui.draftShowTrade = !ui.draftShowTrade;
+      renderAll();
+      break;
+
+    case 'draft-sim-to-me':
+      simDraftToNextUserPick(state, hooks);
+      ui.draftShowTrade = false;
+      commitAndRender();
+      break;
+
+    case 'draft-sim-one':
+      simSingleDraftPick(state, hooks);
+      commitAndRender();
+      break;
+
+    case 'draft-sim-all':
+      simRemainingDraftPicks(state, hooks);
+      ui.draftShowTrade = false;
+      commitAndRender();
+      break;
+
+    case 'draft-pick-prospect': {
+      const res = userDraftProspect(state, btn.dataset.prospectId, hooks);
+      if (!res.ok) toast(res.message);
+      else {
+        ui.draftShowTrade = false;
+        commitAndRender();
+      }
+      break;
+    }
+
+    case 'draft-auto-pick': {
+      const res = userAutoPickCurrentSlot(state, hooks);
+      if (!res.ok) toast(res.message);
+      else {
+        ui.draftShowTrade = false;
+        commitAndRender();
+      }
+      break;
+    }
+
+    case 'draft-accept-trade': {
+      const res = executeDraftPickTrade(state, btn.dataset.offerId, hooks);
+      if (!res.ok) toast(res.message);
+      else {
+        ui.draftShowTrade = false;
+        commitAndRender();
+      }
+      break;
+    }
+
+    case 'finish-draft-to-fa':
+      if (finalizeDraftAndOpenFreeAgency(state, hooks)) {
+        ui.draftShowTrade = false;
+        ui.draftTab = 'avail';
+        commitAndRender();
+      }
+      break;
+
     case 'proceed-draft':
       proceedToDraftAndFA(state, hooks);
+      ui.draftTab = 'avail';
+      ui.draftPos = 'ALL';
+      ui.draftSort = 'mock';
+      ui.draftShowTrade = false;
       commitAndRender();
       break;
 
@@ -580,6 +708,14 @@ function handleAction(btn) {
         ui.faTargetId = '';
         ui.faOfferPreset = 'market';
         ui.faOfferYears = 0;
+        ui.scoutRound = 'r1';
+        ui.scoutPos = 'ALL';
+        ui.scoutSelectedId = '';
+        ui.draftTab = 'avail';
+        ui.draftPos = 'ALL';
+        ui.draftSort = 'mock';
+        ui.draftBoardRound = 1;
+        ui.draftShowTrade = false;
         clearTradeSelection();
         saveState(state);
         setTab('career');

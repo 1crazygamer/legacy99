@@ -3305,6 +3305,335 @@ textarea:focus-visible {
   flex-wrap: wrap;
 }
 
+/* ================================================================
+   v5.0 DRAFT SCOUTING HUB & INTERACTIVE NBA DRAFT ROOM
+   ================================================================ */
+
+.pill.sky {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--sky);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
+.scout-picks-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.045);
+  margin-bottom: 10px;
+}
+
+.scout-lock-banner {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 214, 10, 0.08);
+  border: 0.5px solid rgba(255, 214, 10, 0.24);
+}
+
+.scout-pos-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.scout-row {
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 0.5px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.scout-row.expanded {
+  background: rgba(255, 255, 255, 0.065);
+  border-color: rgba(var(--team-rgb), 0.42);
+}
+.scout-row.exact {
+  border-color: rgba(166, 255, 0, 0.24);
+}
+
+.scout-row-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+  text-align: left;
+  color: inherit;
+}
+
+.scout-rank {
+  font-family: var(--font-rounded);
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--gold);
+  min-width: 26px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.scout-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.scout-name-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.scout-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.scout-flag {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.scout-sub {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scout-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.scout-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.scout-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.scout-pip.filled {
+  background: var(--sky);
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
+}
+
+.scout-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+.scout-tag.boom {
+  background: rgba(255, 159, 10, 0.18);
+  color: var(--amber);
+}
+.scout-tag.safe {
+  background: rgba(48, 209, 88, 0.16);
+  color: var(--green);
+}
+.scout-tag.raw {
+  background: rgba(191, 90, 242, 0.18);
+  color: #D896FF;
+}
+
+.scout-ranges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.scout-range-chip {
+  font-family: var(--font-rounded);
+  font-size: 11px;
+  font-weight: 850;
+  padding: 2px 7px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.scout-range-chip.ovr {
+  background: rgba(255, 255, 255, 0.09);
+  color: #FFFFFF;
+}
+.scout-range-chip.pot {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--sky);
+}
+.scout-range-chip.ovr.exact {
+  background: rgba(166, 255, 0, 0.16);
+  color: var(--lime);
+}
+.scout-range-chip.pot.exact {
+  background: rgba(255, 214, 10, 0.16);
+  color: var(--gold);
+}
+
+.scout-dossier {
+  padding: 10px 12px 12px;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.scout-dossier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.scout-dossier-val {
+  font-family: var(--font-rounded);
+  font-size: 14px;
+  font-weight: 850;
+  margin-top: 2px;
+}
+
+.scout-str-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.scout-complete-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(48, 209, 88, 0.14);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* Interactive Draft Room */
+.draft-lottery-strip {
+  margin-bottom: 10px;
+}
+
+.draft-lottery-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.draft-lotto-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+}
+.draft-lotto-chip.mine {
+  background: rgba(166, 255, 0, 0.14);
+  border-color: rgba(166, 255, 0, 0.4);
+}
+.dl-pick {
+  font-family: var(--font-rounded);
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--gold);
+}
+.dl-team {
+  font-family: var(--font-rounded);
+  font-size: 13px;
+  font-weight: 900;
+  color: #FFFFFF;
+}
+.dl-via {
+  font-size: 9px;
+  color: var(--sky);
+  font-weight: 700;
+}
+.dl-jump {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--lime);
+}
+
+.draft-clock-banner {
+  padding: 12px 13px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+}
+.draft-clock-banner.user-clock {
+  background: linear-gradient(135deg, rgba(166, 255, 0, 0.14), rgba(48, 209, 88, 0.08));
+  border-color: rgba(166, 255, 0, 0.45);
+  box-shadow: 0 0 24px rgba(166, 255, 0, 0.12);
+}
+.draft-clock-banner.done {
+  background: rgba(48, 209, 88, 0.1);
+  border-color: rgba(48, 209, 88, 0.35);
+}
+
+.sec-btn.active-trade {
+  background: rgba(255, 214, 10, 0.18);
+  color: var(--gold);
+  border-color: rgba(255, 214, 10, 0.4);
+}
+
+.draft-trade-box {
+  margin-top: 10px;
+  padding: 11px;
+  border-radius: 15px;
+  background: rgba(255, 214, 10, 0.07);
+  border: 0.5px solid rgba(255, 214, 10, 0.28);
+}
+
+.draft-prospect-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 0.5px solid rgba(255, 255, 255, 0.06);
+}
+.draft-prospect-row.exact {
+  border-color: rgba(166, 255, 0, 0.25);
+}
+
+.draft-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.row-item.draft-cur-slot {
+  background: rgba(166, 255, 0, 0.12);
+  border: 0.5px solid rgba(166, 255, 0, 0.42);
+}
+
 
 
 
