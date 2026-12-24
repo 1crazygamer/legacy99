@@ -1,4 +1,4 @@
-const CACHE_NAME = 'legacy99-v6.0.0';
+const CACHE_NAME = 'legacy99-v6.0.1';
 const APP_ASSETS = [
   './',
   './index.html',

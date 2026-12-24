@@ -4,6 +4,7 @@ import { getPlayerOVR, getMyTeam, hasInfluence } from '../engine/simEngine.js';
 import {
   getTop10Moves,
   getMyTeamMoves,
+  getCurrentOffseasonMovesYear,
   getTeamSigningContext,
   evaluateFreeAgentOffer,
   ensureTransactionsAndFAState
@@ -76,17 +77,18 @@ function renderTop10MovesTab(state) {
 
 function renderMyTeamMovesTab(state) {
   const mt = getMyTeam(state);
-  const moves = getMyTeamMoves(state, mt.id, 45);
+  const activeYear = getCurrentOffseasonMovesYear(state);
+  const moves = getMyTeamMoves(state, mt.id, 45, activeYear);
 
   if (moves.length === 0) {
     return `
       <div class="card" id="tx-myteam-card">
         <div class="card-header">
-          <span class="card-title">${icon('swap', 13)} ${escapeHtml(mt.city)} ${escapeHtml(mt.name)} Ledger</span>
-          <span class="pill sm">0 Moves</span>
+          <span class="card-title">${icon('swap', 13)} ${escapeHtml(mt.city)} ${escapeHtml(mt.name)} Offseason</span>
+          <span class="pill sm">${activeYear} Offseason</span>
         </div>
         <div style="font-size:12.5px;color:var(--muted);line-height:1.45">
-          Every trade, Free Agency signing, re-signing, draft selection, and departure involving <b style="color:#FFFFFF">${escapeHtml(mt.city)} ${escapeHtml(mt.name)}</b> will be tracked here chronologically.
+          No offseason moves logged for <b style="color:#FFFFFF">${escapeHtml(mt.city)} ${escapeHtml(mt.name)}</b> in the ${activeYear} offseason yet. Draft picks, Free Agency signings, re-signings, and offseason trades will appear here.
         </div>
       </div>`;
   }
@@ -95,7 +97,7 @@ function renderMyTeamMovesTab(state) {
     <div class="card" id="tx-myteam-card">
       <div class="card-header">
         <span class="card-title">${icon('swap', 13)} ${escapeHtml(mt.city)} ${escapeHtml(mt.name)} Moves</span>
-        <span class="pill sm blue">${moves.length} Logged</span>
+        <span class="pill sm blue">${activeYear} Offseason • ${moves.length}</span>
       </div>
       <div class="item-list">
         ${moves.map((tx) => {
@@ -125,7 +127,7 @@ function renderMyTeamMovesTab(state) {
                 </div>
                 <div class="tx-route">
                   <span style="font-weight:750;color:#FFFFFF">${escapeHtml(routeText)}</span>
-                  <span class="tx-phase-tag">S${tx.seasonNum} • ${escapeHtml(tx.phaseTag || 'Offseason')}</span>
+                  <span class="tx-phase-tag">${escapeHtml(tx.phaseTag || 'Offseason')}</span>
                 </div>
                 <div class="tx-summary">${escapeHtml(tx.summary)}</div>
               </div>

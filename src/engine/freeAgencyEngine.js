@@ -280,18 +280,40 @@ export function getTop10Moves(state, targetYear = null) {
   return { year: activeYear, moves: sorted };
 }
 
+function isOffseasonTransaction(tx) {
+  return !!tx && (tx.phaseTag === 'Offseason' || tx.phaseTag === 'Draft Night');
+}
+
 /**
- * Returns chronological moves involving the user's current franchise (trades, signings, re-signings, draft).
+ * Resolves the active offseason year to display for My Team Moves:
+ * - During an active offseason, strictly returns state.seasonYear (never leaks prior years).
+ * - During the regular season/playoffs, returns the most recent completed offseason year.
  */
-export function getMyTeamMoves(state, teamId = null, limit = 40) {
+export function getCurrentOffseasonMovesYear(state) {
+  ensureTransactionsAndFAState(state);
+  if (state.phase === 'offseason') return state.seasonYear;
+  const latestOffseason = state.transactions.find(isOffseasonTransaction);
+  return latestOffseason ? latestOffseason.seasonYear : state.seasonYear;
+}
+
+/**
+ * Returns moves involving the user's current franchise strictly for the current offseason
+ * (Draft Night picks/trades, Free Agency signings, re-signings, and offseason trades/departures).
+ */
+export function getMyTeamMoves(state, teamId = null, limit = 40, targetYear = null) {
   ensureTransactionsAndFAState(state);
   const tid = teamId || state.player?.teamId;
   if (!tid) return [];
+  const activeYear = targetYear ?? getCurrentOffseasonMovesYear(state);
   return state.transactions
     .filter((tx) =>
-      (Array.isArray(tx.teamsInvolved) && tx.teamsInvolved.includes(tid)) ||
-      tx.fromTeamId === tid ||
-      tx.toTeamId === tid
+      isOffseasonTransaction(tx) &&
+      tx.seasonYear === activeYear &&
+      (
+        (Array.isArray(tx.teamsInvolved) && tx.teamsInvolved.includes(tid)) ||
+        tx.fromTeamId === tid ||
+        tx.toTeamId === tid
+      )
     )
     .slice(0, limit);
 }
