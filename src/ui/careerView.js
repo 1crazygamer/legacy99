@@ -553,11 +553,13 @@ export function renderCareerView(state, ui) {
           ${orderedAttrs.map((m) => {
             const v = p.attrs[m.k];
             const c = getAttrCost(state, m.k);
-            const max = v >= 99;
-            const locked = state.tp < c.tp || state.cash < c.cash;
+            const cap = c.cap || 95;
+            const max = v >= cap;
+            const locked = max || state.tp < c.tp || state.cash < c.cash;
             const duoProg = (p.skillProgress && p.skillProgress[m.k]) || 0;
             const col = ATTR_COLORS[m.k] || { hex: '#38BDF8', label: m.label };
             const pctWidth = Math.min(100, Math.max(4, (v / 99) * 100));
+            const capWidth = Math.min(100, Math.max(pctWidth, (cap / 99) * 100));
             const linkedBadges = BADGES.filter((b) => b.attr === m.k).slice(0, 2);
 
             return `
@@ -566,12 +568,13 @@ export function renderCareerView(state, ui) {
                   <div class="attr-top-line">
                     <div class="attr-label-group">
                       <span class="attr-name" style="color:${col.hex}">${escapeHtml(m.label)}</span>
-                      <span class="attr-rating" style="color:#FFFFFF">(${v})</span>
+                      <span class="attr-rating" style="color:#FFFFFF">${v}<span style="font-size:11px;font-weight:700;color:var(--muted)">/${cap}</span></span>
                     </div>
                     ${!max && duoProg > 0 ? `<span class="attr-duo-tag">Duo ${duoProg}%</span>` : ''}
                   </div>
                   <div class="attr-bar-wrap">
                     <div class="attr-bar-track">
+                      <div class="attr-cap-zone" style="width:${capWidth}%"></div>
                       <div class="attr-bar-fill" style="width:${pctWidth}%;background:${col.hex}">
                         <span class="attr-cap-marker"></span>
                       </div>
@@ -586,7 +589,7 @@ export function renderCareerView(state, ui) {
                   </div>
                 </div>
                 ${max
-                  ? `<button type="button" class="upgrade-pill maxed" disabled>MAX</button>`
+                  ? `<button type="button" class="upgrade-pill maxed" disabled>CAP</button>`
                   : `<button type="button" class="upgrade-pill" data-action="buy-attr" data-attr="${m.k}" ${locked ? 'disabled' : ''}>${fmt(c.tp)} TP<span class="sub-cost">$${fmt(c.cash)}</span></button>`}
               </div>`;
           }).join('')}

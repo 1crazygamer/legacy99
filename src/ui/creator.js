@@ -2,6 +2,7 @@ import {
   POSITIONS,
   getArchetypesForPosition,
   getArchetypeSpec,
+  getArchetypeCaps,
   getDefaultArchetype,
   calcPlayerOVR
 } from '../data/archetypes.js';
@@ -101,6 +102,8 @@ export function createPlayerCreator(onLaunch) {
 
   function render() {
     const attrs = getAttrs();
+    const caps = getArchetypeCaps(draft.pos, draft.archetype);
+    const maxOvr = calcPlayerOVR(caps, draft.pos);
     const ovr = calcPlayerOVR(attrs, draft.pos);
     const startBadges = BADGES.filter((b) => getBadgeTier(b, attrs) > 0).length;
     const posArchetypes = getArchetypesForPosition(draft.pos);
@@ -117,15 +120,15 @@ export function createPlayerCreator(onLaunch) {
 
     screenEl.innerHTML = `
       <div class="creator-header">
-        <div class="creator-logo">LEGACY 99 <span class="pill sm lime">v4.3</span></div>
-        <span class="pill sm gold" id="creator-ovr-pill">OVR ${ovr} • ${startBadges} Badges</span>
+        <div class="creator-logo">LEGACY 99 <span class="pill sm lime">v4.4</span></div>
+        <span class="pill sm gold" id="creator-ovr-pill">OVR ${ovr} • Peak ${maxOvr}</span>
       </div>
-      <div class="creator-sub">390 Real NBA Players • 2K27 Badges • Salary Cap • FIBA Offseason</div>
+      <div class="creator-sub">390 Real NBA Players • 2K27 Build Caps • Dynamic Endorsements • FIBA Offseason</div>
 
       <div class="card" style="margin-bottom:12px">
         <div class="card-header">
           <span class="card-title">Prospect Identity</span>
-          <span class="pill sm">${draft.pos}</span>
+          <span class="pill sm">${draft.pos} • ${startBadges} Badges</span>
         </div>
         <div style="display:grid;grid-template-columns:1fr 78px;gap:8px;margin-bottom:12px">
           <div>
@@ -174,21 +177,24 @@ export function createPlayerCreator(onLaunch) {
 
       <div class="card" style="margin-bottom:16px">
         <div class="card-header">
-          <span class="card-title">${icon('sliders', 13)} Attribute Allocation (Cap 80)</span>
+          <span class="card-title">${icon('sliders', 13)} Starter Points & Build Caps</span>
           <span class="pill sm ${draft.pointsLeft > 0 ? 'blue' : 'green'}" id="creator-pts-left">${draft.pointsLeft} pts left</span>
         </div>
         ${orderedAttrs.map((m) => {
           const val = attrs[m.k];
+          const cap = caps[m.k] || 95;
           const col = ATTR_COLORS[m.k] || { hex: '#38BDF8' };
           const pct = Math.min(100, Math.max(4, (val / 99) * 100));
+          const capPct = Math.min(100, Math.max(pct, (cap / 99) * 100));
           return `
             <div class="creator-alloc-row">
               <div class="attr-main">
                 <div class="attr-top-line" style="margin-bottom:5px">
                   <span class="attr-name" style="color:${col.hex}">${escapeHtml(m.label)}</span>
-                  <span class="attr-rating" style="color:#FFFFFF">${val}</span>
+                  <span class="attr-rating" style="color:#FFFFFF">${val}<span style="font-size:11px;font-weight:700;color:var(--muted)">/${cap}</span></span>
                 </div>
                 <div class="attr-bar-track">
+                  <div class="attr-cap-zone" style="width:${capPct}%"></div>
                   <div class="attr-bar-fill" style="width:${pct}%;background:${col.hex}">
                     <span class="attr-cap-marker"></span>
                   </div>

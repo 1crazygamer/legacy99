@@ -85,21 +85,70 @@ export function getAllBadgeEffects(attrs) {
   return tot;
 }
 
-export const SPONSORS = [
-  { id: 'local', name: 'Neighborhood Sneaker Shop', desc: 'Local tunnel-fit partnership', perGame: 4500, fansGame: 220, reqOvr: 75, reqFans: 18000, bonus: 25000 },
-  { id: 'hydra', name: 'Apex Hydration', desc: 'National sports drink commercials', perGame: 14000, fansGame: 650, reqOvr: 79, reqFans: 75000, bonus: 85000 },
-  { id: 'audio', name: 'Noir Studio Audio', desc: 'Pregame headphones & billboards', perGame: 32000, fansGame: 1600, reqOvr: 83, reqFans: 220000, bonus: 240000 },
-  { id: 'watch', name: 'Chrono Geneve', desc: 'Luxury watch ambassador', perGame: 70000, fansGame: 3800, reqOvr: 87, reqFans: 600000, bonus: 650000 },
-  { id: 'shoe', name: 'Global Signature Sneaker', desc: 'Your own official NBA signature line', perGame: 165000, fansGame: 9500, reqOvr: 91, reqFans: 1600000, bonus: 2200000 },
-  { id: 'maison', name: 'Milan Luxury Maison', desc: 'Global fashion house face in Milan & Paris', perGame: 340000, fansGame: 22000, reqOvr: 95, reqFans: 4500000, bonus: 6000000 }
+export const MAX_ACTIVE_SPONSORS = 3;
+export const MAX_PENDING_OFFERS = 3;
+export const MAX_DROPS_PER_SEASON = 2;
+export const DROP_COOLDOWN_GAMES = 25;
+export const MAX_BRAND_LEVEL = 5;
+export const MAX_STAFF_LEVEL = 5;
+
+/**
+ * Dynamic Endorsement Pool (18 Brands across 6 Categories).
+ * Offers appear momentarily based on OVR, fanbase, hot streaks, All-Star & Playoffs,
+ * expire if ignored, and active contracts run for a finite game term.
+ */
+export const SPONSOR_POOL = [
+  // Footwear
+  { id: 'local_kicks', name: 'District Sneaker Lab', cat: 'Footwear', desc: 'Tunnel-fit sneaker spotlight & local pop-ups', minOvr: 72, minFans: 6000, basePerGame: 3800, baseFans: 220, baseBonus: 20000 },
+  { id: 'kinetix', name: 'Kinetix Hoops', cat: 'Footwear', desc: 'Performance basketball footwear ambassador', minOvr: 79, minFans: 85000, basePerGame: 18500, baseFans: 950, baseBonus: 140000 },
+  { id: 'veloce_sig', name: 'Veloce Signature Line', cat: 'Footwear', desc: 'Your own official global NBA signature shoe', minOvr: 88, minFans: 900000, basePerGame: 82000, baseFans: 4800, baseBonus: 1100000, prestige: true },
+
+  // Beverage
+  { id: 'hydrapulse', name: 'HydraPulse Sports', cat: 'Beverage', desc: 'Regional hydration & locker room campaign', minOvr: 73, minFans: 10000, basePerGame: 4800, baseFans: 280, baseBonus: 28000 },
+  { id: 'apex_hydra', name: 'Apex Hydration', cat: 'Beverage', desc: 'National TV sports drink commercials', minOvr: 78, minFans: 70000, basePerGame: 14000, baseFans: 720, baseBonus: 95000 },
+  { id: 'solstice', name: 'Solstice Recovery', cat: 'Beverage', desc: 'Elite recovery drink & wellness global series', minOvr: 84, minFans: 320000, basePerGame: 36000, baseFans: 1900, baseBonus: 320000 },
+
+  // Audio & Tech
+  { id: 'pulsewear', name: 'PulseWear Biometrics', cat: 'Tech', desc: 'Wearable training tracker & social clips', minOvr: 74, minFans: 15000, basePerGame: 5500, baseFans: 340, baseBonus: 35000 },
+  { id: 'noir_audio', name: 'Noir Studio Audio', cat: 'Tech', desc: 'Pregame headphones & arena tunnel billboards', minOvr: 80, minFans: 140000, basePerGame: 22000, baseFans: 1200, baseBonus: 185000 },
+  { id: 'aether_tech', name: 'Aether Flagship Tech', cat: 'Tech', desc: 'Global flagship smartphone & keynote partner', minOvr: 87, minFans: 750000, basePerGame: 64000, baseFans: 3600, baseBonus: 720000, prestige: true },
+
+  // Apparel & Lifestyle
+  { id: 'metro_groom', name: 'Nordic Grooming Co.', cat: 'Lifestyle', desc: 'Men\'s grooming commercials & print features', minOvr: 75, minFans: 25000, basePerGame: 7200, baseFans: 400, baseBonus: 48000 },
+  { id: 'atelier_co', name: 'Verve Streetwear', cat: 'Lifestyle', desc: 'Capsule editorial & All-Star weekend lookbook', minOvr: 82, minFans: 240000, basePerGame: 29000, baseFans: 1650, baseBonus: 260000 },
+  { id: 'maison_milan', name: 'Milan Luxury Maison', cat: 'Lifestyle', desc: 'Global luxury fashion house face in Paris & Milan', minOvr: 90, minFans: 1600000, basePerGame: 110000, baseFans: 6500, baseBonus: 1650000, prestige: true },
+
+  // Watch & Luxury
+  { id: 'aurelia_watch', name: 'Aurelia Horology', cat: 'Luxury', desc: 'Swiss mechanical watch collector campaign', minOvr: 83, minFans: 280000, basePerGame: 34000, baseFans: 1750, baseBonus: 310000 },
+  { id: 'chrono_geneve', name: 'Chrono Geneve', cat: 'Luxury', desc: 'Haute horlogerie global brand ambassador', minOvr: 87, minFans: 700000, basePerGame: 68000, baseFans: 3400, baseBonus: 780000, prestige: true },
+
+  // Auto & Media
+  { id: 'courtside_gm', name: 'Courtside Gaming', cat: 'Media', desc: 'Basketball sim cover athlete & streaming events', minOvr: 77, minFans: 55000, basePerGame: 11500, baseFans: 850, baseBonus: 80000 },
+  { id: 'volta_ev', name: 'Volta Electric Motors', cat: 'Auto', desc: 'Electric performance coupe commercials', minOvr: 84, minFans: 380000, basePerGame: 42000, baseFans: 2100, baseBonus: 420000 },
+  { id: 'primestream', name: 'PrimeStream Docuseries', cat: 'Media', desc: 'Behind-the-scenes season documentary deal', minOvr: 86, minFans: 550000, basePerGame: 52000, baseFans: 3800, baseBonus: 580000 }
 ];
 
+// Legacy lookup map retained solely for seamless v4.0-v4.3 save migration
+export const SPONSORS = [
+  { id: 'local', name: 'District Sneaker Lab', cat: 'Footwear', desc: 'Local tunnel-fit partnership', perGame: 4200, fansGame: 220, reqOvr: 74, reqFans: 15000, bonus: 25000 },
+  { id: 'hydra', name: 'Apex Hydration', cat: 'Beverage', desc: 'National sports drink commercials', perGame: 14000, fansGame: 650, reqOvr: 78, reqFans: 70000, bonus: 85000 },
+  { id: 'audio', name: 'Noir Studio Audio', cat: 'Tech', desc: 'Pregame headphones & billboards', perGame: 24000, fansGame: 1200, reqOvr: 81, reqFans: 180000, bonus: 190000 },
+  { id: 'watch', name: 'Chrono Geneve', cat: 'Luxury', desc: 'Luxury watch ambassador', perGame: 58000, fansGame: 3000, reqOvr: 87, reqFans: 650000, bonus: 620000 },
+  { id: 'shoe', name: 'Veloce Signature Line', cat: 'Footwear', desc: 'Your own official NBA signature line', perGame: 85000, fansGame: 4800, reqOvr: 89, reqFans: 1100000, bonus: 1100000 },
+  { id: 'maison', name: 'Milan Luxury Maison', cat: 'Lifestyle', desc: 'Global fashion house face in Milan & Paris', perGame: 110000, fansGame: 6500, reqOvr: 91, reqFans: 1800000, bonus: 1650000 }
+];
+
+/**
+ * Seasonal Fashion Collections (max 2 drops per NBA season, 25-game production cooldown,
+ * 18-game retail window with real sell-through demand & clearance risk).
+ * Calibrated for realistic ~1.35x-1.9x gross margins rather than infinite money printing.
+ */
 export const BRAND_DROPS = [
-  { id: 'core', name: 'Drop 01 • Heavyweight Core Capsule', units: 1200, price: 110, launchCost: 65000, reqFans: 150000, hypeGain: 18000 },
-  { id: 'footwear', name: 'Drop 02 • Low-Top Court Runner', units: 2600, price: 240, launchCost: 290000, reqFans: 380000, hypeGain: 52000 },
-  { id: 'tailored', name: 'Drop 03 • Tunnel Tailoring Edit', units: 4200, price: 480, launchCost: 980000, reqFans: 950000, hypeGain: 140000 },
-  { id: 'milan', name: 'Drop 04 • Milan Fashion Week Collection', units: 7000, price: 890, launchCost: 3200000, reqFans: 2400000, hypeGain: 380000 },
-  { id: 'archive', name: 'Drop 05 • Atelier 99 Couture Archive', units: 10000, price: 1850, launchCost: 9500000, reqFans: 6000000, hypeGain: 950000 }
+  { id: 'core', name: 'Drop 01 • Heavyweight Core Capsule', units: 1200, price: 165, launchCost: 135000, reqFans: 150000, hypeGain: 14000, windowGames: 18 },
+  { id: 'footwear', name: 'Drop 02 • Low-Top Court Runner', units: 2400, price: 280, launchCost: 470000, reqFans: 400000, hypeGain: 38000, windowGames: 18 },
+  { id: 'tailored', name: 'Drop 03 • Tunnel Tailoring Edit', units: 3400, price: 560, launchCost: 1350000, reqFans: 950000, hypeGain: 95000, windowGames: 18 },
+  { id: 'milan', name: 'Drop 04 • Milan Fashion Week Collection', units: 5000, price: 1100, launchCost: 4100000, reqFans: 2400000, hypeGain: 220000, windowGames: 18 },
+  { id: 'archive', name: 'Drop 05 • Atelier 99 Couture Archive', units: 6500, price: 2100, launchCost: 10200000, reqFans: 5500000, hypeGain: 480000, windowGames: 18 }
 ];
 
 export const DILEMMAS = [

@@ -1,10 +1,12 @@
 import { NBA_SEED, calcPot, createTeamPicks, estimateSalary, hydrateSeedPlayer } from '../data/nbaRosters.js';
+import { SPONSORS, MAX_ACTIVE_SPONSORS, MAX_BRAND_LEVEL, MAX_STAFF_LEVEL } from '../data/badges.js';
+import { spawnSponsorOffer } from './simEngine.js';
 
 export const SAVE_KEY = 'legacy99_v4_save';
 export const LEGACY_V3_KEY = 'legacy99_v3_save';
 
 /**
- * Ensures any loaded or imported save (v3 or v4) conforms strictly to the v4.0 schema.
+ * Ensures any loaded or imported save (v3 or v4) conforms strictly to the latest v4 schema.
  */
 export function migrateState(raw) {
   if (!raw || typeof raw !== 'object' || !raw.player || !Array.isArray(raw.league)) {
@@ -60,6 +62,77 @@ export function migrateState(raw) {
   if (!Array.isArray(s.sponsors)) s.sponsors = [];
   if (!Array.isArray(s.history)) s.history = [];
   if (!Array.isArray(s.news)) s.news = [];
+
+  // Clamp staff & brand infrastructure to realistic max levels (prevents legacy infinite-farm saves)
+  s.staff = {
+    coach: Math.min(MAX_STAFF_LEVEL, Math.max(1, (s.staff && s.staff.coach) || 1)),
+    analytics: Math.min(MAX_STAFF_LEVEL, Math.max(1, (s.staff && s.staff.analytics) || 1)),
+    medical: Math.min(MAX_STAFF_LEVEL, Math.max(1, (s.staff && s.staff.medical) || 1))
+  };
+
+  s.brand = {
+    unlocked: false,
+    name: 'ATELIER ' + (s.player.jersey || '99'),
+    design: 1,
+    supply: 1,
+    editorial: 1,
+    flagships: 0,
+    activeDrop: null,
+    totalSoldOut: 0,
+    totalRevenue: 0,
+    dropsThisSeason: 0,
+    dropCooldown: 0,
+    ...(s.brand || {})
+  };
+  s.brand.design = Math.min(MAX_BRAND_LEVEL, Math.max(1, s.brand.design || 1));
+  s.brand.supply = Math.min(MAX_BRAND_LEVEL, Math.max(1, s.brand.supply || 1));
+  s.brand.editorial = Math.min(MAX_BRAND_LEVEL, Math.max(1, s.brand.editorial || 1));
+  s.brand.flagships = Math.min(MAX_BRAND_LEVEL, Math.max(0, s.brand.flagships || 0));
+  if (typeof s.brand.dropsThisSeason !== 'number') s.brand.dropsThisSeason = 0;
+  if (typeof s.brand.dropCooldown !== 'number') s.brand.dropCooldown = 0;
+  if (s.brand.activeDrop && typeof s.brand.activeDrop.gamesLeft !== 'number') {
+    s.brand.activeDrop.windowGames = s.brand.activeDrop.windowGames || 18;
+    s.brand.activeDrop.gamesLeft = 12;
+  }
+
+  // Migrate static forever-sponsors to dynamic time-limited activeSponsors + momentary sponsorOffers
+  if (!Array.isArray(s.activeSponsors)) s.activeSponsors = [];
+  if (!Array.isArray(s.sponsorOffers)) s.sponsorOffers = [];
+  if (typeof s.sponsorCooldown !== 'number') s.sponsorCooldown = 8;
+
+  if (!s.dynamicSponsorsV44) {
+    if (s.activeSponsors.length === 0 && Array.isArray(s.sponsors) && s.sponsors.length > 0) {
+      const legacyPicked = SPONSORS
+        .filter((sp) => s.sponsors.includes(sp.id))
+        .sort((a, b) => b.perGame - a.perGame)
+        .slice(0, MAX_ACTIVE_SPONSORS);
+      const seenCats = new Set();
+      legacyPicked.forEach((sp, idx) => {
+        if (seenCats.has(sp.cat)) return;
+        seenCats.add(sp.cat);
+        const rem = 32 + idx * 14;
+        s.activeSponsors.push({
+          id: `mig_${sp.id}_${idx}`,
+          brandId: sp.id,
+          name: sp.name,
+          cat: sp.cat || 'Lifestyle',
+          desc: sp.desc,
+          dealType: 'Season Ambassador',
+          perGame: sp.perGame,
+          fansGame: sp.fansGame,
+          bonus: sp.bonus,
+          completionBonus: Math.round(sp.bonus * 0.6),
+          totalGames: rem + 10,
+          gamesLeft: rem,
+          signedSeason: s.seasonNum || 1
+        });
+      });
+    }
+    if (s.sponsorOffers.length === 0) {
+      spawnSponsorOffer(s, 'Agent Check-In');
+    }
+    s.dynamicSponsorsV44 = true;
+  }
 
   // Ensure every NBA team has 3 future years of draft picks & NBA 2K POT bounds
   const baseYear = s.seasonYear || 2027;

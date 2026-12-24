@@ -1,6 +1,15 @@
 import { SALARY_CAP, LUXURY_TAX, SECOND_APRON } from '../data/nbaRosters.js';
 import { BADGES, TIER_NAMES, getBadgeTier, fmt } from '../data/badges.js';
-import { getMyTeam, getPlayerOVR, getTeamOVR, getTeamPayroll, hasInfluence, hasFullControl } from './simEngine.js';
+import {
+  getMyTeam,
+  getPlayerOVR,
+  getPlayerAttrCaps,
+  getPlayerAttrCap,
+  getTeamOVR,
+  getTeamPayroll,
+  hasInfluence,
+  hasFullControl
+} from './simEngine.js';
 
 export const MAX_TRADES_PER_SEASON = 2;
 export const DUO_WORKOUT_COOLDOWN = 10;
@@ -238,10 +247,10 @@ export const DUO_FOCUS_BY_POS = {
   C:  { attr: 'intDef', label: 'Interior Defense', drill: 'Rim Protection & Glass Lab' }
 };
 
-export function getDuoWorkoutFocus(pos, playerAttrs = null) {
+export function getDuoWorkoutFocus(pos, playerAttrs = null, attrCaps = null) {
   const base = DUO_FOCUS_BY_POS[pos] || DUO_FOCUS_BY_POS.PG;
-  if (playerAttrs && (playerAttrs[base.attr] || 0) >= 99) {
-    // Fallback to athleticism or any non-99 attribute if primary focus is maxed
+  const capFor = (k) => (attrCaps && attrCaps[k]) || 99;
+  if (playerAttrs && (playerAttrs[base.attr] || 0) >= capFor(base.attr)) {
     const fallbackOrder = ['athleticism', 'shooting', 'playmaking', 'finishing', 'perimDef', 'intDef'];
     const labels = {
       shooting: 'Shooting (3PT & Mid)',
@@ -251,7 +260,7 @@ export function getDuoWorkoutFocus(pos, playerAttrs = null) {
       intDef: 'Interior Defense',
       athleticism: 'Athleticism'
     };
-    const nextAttr = fallbackOrder.find((k) => (playerAttrs[k] || 0) < 99) || base.attr;
+    const nextAttr = fallbackOrder.find((k) => (playerAttrs[k] || 0) < capFor(k)) || base.attr;
     return { attr: nextAttr, label: labels[nextAttr] || base.label, drill: base.drill };
   }
   return base;
@@ -267,7 +276,8 @@ export function getDuoWorkoutCost(teammate) {
 
 /**
  * Computes exact preview of Cash cost, cooldown state, teammate POT/OVR gains,
- * user targeted skill progress + TP gains, and Team Chemistry boost.
+ * user targeted skill progress + TP gains (respecting archetype ceilings & elite diminishing returns),
+ * and Team Chemistry boost.
  */
 export function previewDuoWorkout(state, teammateId) {
   const myTeam = getMyTeam(state);
@@ -275,33 +285,40 @@ export function previewDuoWorkout(state, teammateId) {
   if (!p) return null;
 
   const userOvr = getPlayerOVR(state);
+  const attrCaps = getPlayerAttrCaps(state);
   const cooldown = Math.max(0, state.duoWorkoutCooldown || 0);
   const cost = getDuoWorkoutCost(p);
-  const focus = getDuoWorkoutFocus(p.pos, state.player.attrs);
+  const focus = getDuoWorkoutFocus(p.pos, state.player.attrs, attrCaps);
 
   // Teammate POT gain & young OVR progress (age <= 25)
   let potGain = 0;
-  if (p.pot < 99) {
-    if (p.age <= 22 && p.pot < 90) potGain = Math.min(2, 99 - p.pot);
-    else if (p.age <= 28) potGain = 1;
-    else if (p.pot < 96) potGain = 1;
+  if (p.pot < 98) {
+    if (p.age <= 22 && p.pot < 88) potGain = Math.min(2, 98 - p.pot);
+    else if (p.age <= 27 && p.pot < 95) potGain = 1;
+    else if (p.pot < 92) potGain = 1;
   }
 
   const isYoung = p.age <= 25;
   const curTeammateDev = p.duoDevXp || 0;
-  const youngDevGain = isYoung ? (p.age <= 21 ? 60 : 50) : 0;
-  const projPot = Math.min(99, p.pot + potGain);
+  const youngDevGain = isYoung ? (p.age <= 21 ? 50 : 40) : 0;
+  const projPot = Math.min(98, p.pot + potGain);
   const willPopTeammateOvr = isYoung && p.ovr < projPot && (curTeammateDev + youngDevGain >= 100);
 
-  // User gains scaled by teammate position & OVR strength
-  const tpGain = Math.round(45 + Math.max(0, p.ovr - 70) * 3.2);
-  const mentorBonus = p.ovr >= userOvr + 6 ? 15 : 0;
-  const skillProgGain = Math.min(100, Math.round(35 + Math.max(0, p.ovr - 70) * 2.4) + mentorBonus);
-  const curSkillProg = (state.player.skillProgress && state.player.skillProgress[focus.attr]) || 0;
+  // User gains scaled by teammate OVR AND diminishing mastery at elite ratings
+  const tpGain = Math.round(32 + Math.max(0, p.ovr - 70) * 1.8);
+  const mentorBonus = p.ovr >= userOvr + 5 ? 10 : 0;
   const curAttrVal = state.player.attrs[focus.attr] || 70;
-  const willPopUserAttr = curAttrVal < 99 && (curSkillProg + skillProgGain >= 100);
+  const attrCap = attrCaps[focus.attr] || 95;
+  const isAtCap = curAttrVal >= attrCap;
 
-  const chemGain = 2.5;
+  const rawProg = Math.round(28 + Math.max(0, p.ovr - 70) * 1.5) + mentorBonus;
+  const masteryScale = curAttrVal >= 92 ? 0.24 : (curAttrVal >= 87 ? 0.42 : (curAttrVal >= 81 ? 0.68 : 1.0));
+  const skillProgGain = isAtCap ? 0 : Math.max(6, Math.min(60, Math.round(rawProg * masteryScale)));
+
+  const curSkillProg = (state.player.skillProgress && state.player.skillProgress[focus.attr]) || 0;
+  const willPopUserAttr = !isAtCap && (curSkillProg + skillProgGain >= 100);
+
+  const chemGain = 2.0;
   const canRun = cooldown === 0 && state.cash >= cost;
 
   return {
@@ -321,6 +338,8 @@ export function previewDuoWorkout(state, teammateId) {
     skillProgGain,
     curSkillProg,
     curAttrVal,
+    attrCap,
+    isAtCap,
     willPopUserAttr,
     chemGain
   };
@@ -351,7 +370,7 @@ export function runDuoWorkout(state, teammateId, addNews, toastFn) {
   const oldPot = p.pot;
   const oldOvr = p.ovr;
   if (prev.potGain > 0) {
-    p.pot = Math.min(99, p.pot + prev.potGain);
+    p.pot = Math.min(98, p.pot + prev.potGain);
   }
   p.duoWorkouts = (p.duoWorkouts || 0) + 1;
 
@@ -368,19 +387,20 @@ export function runDuoWorkout(state, teammateId, addNews, toastFn) {
   }
   myTeam.roster.sort((a, b) => b.ovr - a.ovr);
 
-  // 2. Grant user Training XP + targeted skill progress (auto-pops +1 attr at 100%)
+  // 2. Grant user Training XP + targeted skill progress (respects archetype cap)
   state.tp += prev.tpGain;
   if (!state.player.skillProgress) {
     state.player.skillProgress = { shooting: 0, finishing: 0, playmaking: 0, perimDef: 0, intDef: 0, athleticism: 0 };
   }
 
   const attrKey = prev.focus.attr;
+  const attrCap = getPlayerAttrCap(state, attrKey);
   let userAttrPopped = false;
-  if ((state.player.attrs[attrKey] || 70) < 99) {
+  if ((state.player.attrs[attrKey] || 70) < attrCap) {
     const beforeBadges = BADGES.map((b) => getBadgeTier(b, state.player.attrs));
     const nextProg = (state.player.skillProgress[attrKey] || 0) + prev.skillProgGain;
     if (nextProg >= 100) {
-      state.player.attrs[attrKey] = Math.min(99, state.player.attrs[attrKey] + 1);
+      state.player.attrs[attrKey] = Math.min(attrCap, state.player.attrs[attrKey] + 1);
       state.player.skillProgress[attrKey] = nextProg - 100;
       userAttrPopped = true;
 
@@ -404,7 +424,9 @@ export function runDuoWorkout(state, teammateId, addNews, toastFn) {
 
   const userSummary = userAttrPopped
     ? `+1 ${prev.focus.label} & +${prev.tpGain} TP`
-    : `+${prev.skillProgGain}% ${prev.focus.label} & +${prev.tpGain} TP`;
+    : (prev.isAtCap
+      ? `+${prev.tpGain} TP (${prev.focus.label} Capped)`
+      : `+${prev.skillProgGain}% ${prev.focus.label} & +${prev.tpGain} TP`);
 
   if (addNews) {
     addNews(`Duo Workout: ${state.player.name} & ${p.name} completed ${prev.focus.drill}.`);

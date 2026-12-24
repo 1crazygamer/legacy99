@@ -3,6 +3,7 @@ import { DILEMMAS, fmt } from '../data/badges.js';
 import { COUNTRIES, getCountry, getFibaEventName, buildNationalTeam } from '../data/fiba.js';
 import {
   getPlayerOVR,
+  getPlayerAttrCap,
   getMyTeam,
   getTeamOVR,
   getTeamPayroll,
@@ -11,7 +12,8 @@ import {
   fastSimAIStats,
   applyBoxToSeasonStats,
   recordUserFromBox,
-  advanceBrandPerGame
+  advanceBrandPerGame,
+  spawnSponsorOffer
 } from './simEngine.js';
 
 export const ALL_STAR_GAME_DAY = 45;
@@ -19,7 +21,7 @@ export const ALL_STAR_GAME_DAY = 45;
 export function createInitialState(cfg) {
   const league = cloneFullLeague(2027);
   const team = league.find((t) => t.id === cfg.teamId) || league[0];
-  return {
+  const initialState = {
     version: 4,
     player: {
       name: cfg.name,
@@ -57,21 +59,30 @@ export function createInitialState(cfg) {
     pendingDilemma: null,
     gamesSinceDilemma: 0,
     sponsors: [],
+    activeSponsors: [],
+    sponsorOffers: [],
+    sponsorCooldown: 9,
     brand: {
       unlocked: false,
       name: 'ATELIER ' + cfg.jersey,
       design: 1, supply: 1, editorial: 1, flagships: 0,
-      activeDrop: null, totalSoldOut: 0, totalRevenue: 0
+      activeDrop: null, totalSoldOut: 0, totalRevenue: 0,
+      dropsThisSeason: 0, dropCooldown: 0
     },
     staff: { coach: 1, analytics: 1, medical: 1 },
     tradesThisSeason: 0,
     duoWorkoutCooldown: 0,
     realRostersSynced: true,
     capRebalancedV42: true,
+    dynamicSponsorsV44: true,
     history: [],
     news: [`${cfg.name} (${cfg.pos} • ${cfg.archetype}) drafted by the ${team.city} ${team.name} (#${cfg.jersey}).`],
     lastActive: Date.now()
   };
+
+  // Seed 1 momentary rookie pitch so the Deals inbox is alive from Day 1
+  spawnSponsorOffer(initialState, 'Rookie Draft Buzz');
+  return initialState;
 }
 
 export function getConfStandings(state, conf) {
@@ -149,7 +160,7 @@ export function simOneLeagueDay(state, hooks) {
       else { tB.w++; tA.l++; }
       applyBoxToSeasonStats(tA, box.a.lines, true);
       applyBoxToSeasonStats(tB, box.b.lines, true);
-      recordUserFromBox(state, box, hooks.addNews);
+      recordUserFromBox(state, box, hooks.addNews, hooks.toast);
     } else {
       const aWins = fastSimAIGame(state, tA, tB);
       if (aWins) { tA.w++; tB.l++; }
@@ -271,6 +282,7 @@ export function enterAllStarWeekend(state, hooks) {
     state.player.careerStats.allStars++;
     state.fans += 35000;
     state.tp += 75;
+    spawnSponsorOffer(state, 'All-Star Spotlight', hooks);
     hooks.addNews(`${state.player.name} named ${userConf}ern Conference All-Star (${userStarter ? 'Starter' : 'Reserve'})!`);
     hooks.toast(`ALL-STAR SELECTION! Named ${userConf} ${userStarter ? 'Starter' : 'Reserve'} (+35K fans, +75 TP)`);
   } else {
@@ -546,6 +558,7 @@ export function enterPlayoffsFromPlayIn(state, hooks) {
   };
 
   if (madePlayoffs) {
+    spawnSponsorOffer(state, 'Playoff Spotlight', hooks);
     hooks.toast(`Playoffs Set! ${myTeam.name} enter Round 1 as the #${playoffSeed} Seed.`);
   } else {
     hooks.toast(`Playoffs Set! Eliminated after Play-In — sim forward to Offseason & FIBA.`);
@@ -563,14 +576,17 @@ export function simPlayoffStep(state, mode, hooks) {
       const tA = state.league.find((t) => t.id === ser.a);
       const tB = state.league.find((t) => t.id === ser.b);
       const isUser = tA.id === state.player.teamId || tB.id === state.player.teamId;
+      const gNum = ser.wa + ser.wb + 1;
+      // Authentic NBA 2-2-1-1-1 playoff home-court schedule (Team A is higher seed)
+      const homeSide = [1, 2, 5, 7].includes(gNum) ? 'A' : 'B';
 
       if (isUser) {
-        const gNum = ser.wa + ser.wb + 1;
         const uSide = tA.id === state.player.teamId ? 'A' : 'B';
         const box = simulateDetailedBoxScore(state, tA, tB, uSide, {
           label: `${rNames[state.playoffs.round]} G${gNum}`,
           type: 'playoff',
-          isPlayoff: true
+          isPlayoff: true,
+          homeSide
         });
         if (box.a.score > box.b.score) ser.wa++;
         else ser.wb++;
@@ -590,10 +606,11 @@ export function simPlayoffStep(state, mode, hooks) {
           });
         }
 
-        recordUserFromBox(state, box, hooks.addNews);
+        recordUserFromBox(state, box, hooks.addNews, hooks.toast);
         advanceBrandPerGame(state, hooks.toast);
       } else {
-        const probA = Math.min(0.84, Math.max(0.16, 0.5 + (getTeamOVR(state, tA) - getTeamOVR(state, tB)) * 0.036));
+        const homeEdge = homeSide === 'A' ? 0.035 : -0.035;
+        const probA = Math.min(0.80, Math.max(0.20, 0.5 + (getTeamOVR(state, tA) - getTeamOVR(state, tB)) * 0.030 + homeEdge));
         if (Math.random() < probA) ser.wa++;
         else ser.wb++;
       }
@@ -1082,18 +1099,20 @@ export function startNextSeason(state, hooks) {
     });
   }
 
-  // User aging + organic offseason growth for young prospects
+  // User aging + realistic organic offseason growth (respects archetype caps) + gentle late-career decline
   state.player.age++;
-  const organicPicks = state.player.age <= 24 ? 1 : 0;
-  if (organicPicks > 0) {
+  if (state.player.age <= 23) {
     const attrKeys = Object.keys(state.player.attrs).sort(() => Math.random() - 0.5);
-    let applied = 0;
     for (const k of attrKeys) {
-      if (applied >= organicPicks) break;
-      if (state.player.attrs[k] < 96) {
+      const cap = getPlayerAttrCap(state, k);
+      if (state.player.attrs[k] < cap - 3) {
         state.player.attrs[k]++;
-        applied++;
+        break;
       }
+    }
+  } else if (state.player.age >= 33 && state.player.age % 2 === 1) {
+    if (state.player.attrs.athleticism > 72) {
+      state.player.attrs.athleticism--;
     }
   }
 
@@ -1192,6 +1211,12 @@ export function startNextSeason(state, hooks) {
   state.duoWorkoutCooldown = 0;
   state.pendingDilemma = null;
   state.player.seasonStats = { gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, tov: 0 };
+
+  if (state.brand) {
+    state.brand.dropsThisSeason = 0;
+    state.brand.dropCooldown = Math.min(state.brand.dropCooldown || 0, 6);
+  }
+  spawnSponsorOffer(state, 'Preseason Pitch', hooks);
 
   hooks.toast(`Season ${state.seasonYear - 1}-${String(state.seasonYear).slice(2)} Tip-Off!`);
   return true;

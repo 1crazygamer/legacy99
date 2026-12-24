@@ -67,16 +67,23 @@ The `state.phase` state machine flows strictly along:
 4. `playoffs` (16-team Best-of-7 bracket: First Round -> Conf Semis -> Conf Finals -> NBA Finals)
 5. `offseason` (`step`: `'fiba_invite'` -> `'fiba_play'` (if accepted) -> `'draft_fa'` -> `startNextSeason()` back to `regular`)
 
-### 2.5 Position-Specific Archetypes
+### 2.5 Position-Specific Archetypes & Build Ceilings
 - Archetypes in `src/data/archetypes.js` are partitioned strictly by position (`PG`, `SG`, `SF`, `PF`, `C`).
 - Switching position in the Player Creator automatically resets the selected archetype to a valid option for the new position.
+- `getArchetypeCaps(pos, archetype)` enforces authentic NBA 2K-style per-attribute ceilings (peak build ceiling `94–96 OVR` with preserved off-archetype weaknesses around `78–84`), preventing 99-across-all-6-attributes builds.
+- Elite training costs scale steeply above `83` and `91` (`getAttrCost`), and Duo Workout skill mastery applies diminishing returns at elite ratings while respecting archetype caps.
 
-### 2.6 Real 2026–27 NBA Rosters, NBA 2K POT & Duo Workout
+### 2.6 Real 2026–27 NBA Rosters, Playoff Parity & Duo Workout
 - `NBA_SEED` in `src/data/nbaRosters.js` ships with **390 unique real 2026–27 NBA players** (13 real players per team across all 30 franchises, zero fictional Day-1 players).
 - Active young prospects carry calibrated `74–98` POT caps (preventing multi-season 95+ OVR league inflation) with clear development trajectories: rapid rookie/sophomore growth ages `19–22`, prime development `23–25`, steady prime plateau `26–30`, and gentle veteran decline `31+`.
-- **Duo Workout** (`DUO_WORKOUT_COOLDOWN = 10` official NBA games) lets the user pick one roster teammate and pay Cash to upgrade both the teammate (POT boost + youth OVR development progress + offseason growth edge) and the user (Training XP + targeted skill mastery based on the partner's position & OVR strength + `+2.5` Team Chemistry).
+- **Duo Workout** (`DUO_WORKOUT_COOLDOWN = 10` official NBA games) lets the user pick one roster teammate and pay Cash to upgrade both the teammate (POT boost + youth OVR development progress + offseason growth edge) and the user (Training XP + capped targeted skill mastery + `+2.0` Team Chemistry).
+- NBA Playoffs use authentic `2-2-1-1-1` home-court advantage (`+1.35` Team OVR home edge), tightened playoff pace/defensive parity, and capped Franchise Staff (`MAX_STAFF_LEVEL = 5`) so championships remain hard-earned rather than automatic multi-peat dynasties.
 
-### 2.7 Salary Cap, Second Apron & Negotiable Draft Picks
+### 2.7 Economy: Seasonal Brand Collections & Dynamic Momentary Sponsorships
+- **Fashion Brand (`Brand` tab):** Capped at `MAX_BRAND_LEVEL = 5` across Design, Supply, Editorial, and Flagships. Drops are limited to `MAX_DROPS_PER_SEASON = 2` (Fall/Winter & Spring/Summer) with a `25`-game studio cooldown and an `18`-game retail window where unsold inventory clears at a `45%` wholesale markdown, eliminating infinite drop farming.
+- **Dynamic Endorsements (`Deals` tab):** Up to `MAX_ACTIVE_SPONSORS = 3` concurrent category-exclusive contracts, each lasting a finite game term (`18–150G`) with signing bonus, per-game pay/fans, and completion bonus upon finishing. Momentary offers arrive dynamically from an 18-brand pool on market cycles, `35+` PTS bursts, All-Star nods, Playoffs, and Preseason tip-off — and expire automatically (`6–9G`) if ignored.
+
+### 2.8 Salary Cap, Second Apron & Negotiable Draft Picks
 - NBA CBA thresholds are enforced league-wide: `SALARY_CAP = $155M`, `LUXURY_TAX = $188M`, `SECOND_APRON = $215M`, with Rookie Scale contracts for ages `19–22` (`$2.5M–$13.5M`).
 - Every one of the 30 NBA teams maintains tradable 1st and 2nd round picks for the next 3 upcoming drafts (`seasonYear`, `seasonYear + 1`, `seasonYear + 2`).
 - Each pick tracks `{ id, year, round, origTeamId }`, allowing dynamic valuation based on `origTeamId`'s current standing/strength.
@@ -84,7 +91,7 @@ The `state.phase` state machine flows strictly along:
 - Free Agency prioritizes suitors with real cap/tax room (plus incumbent Bird Rights), and `enforceLeagueSalaryCap` sheds excess high-salary veterans from over-apron clubs to under-cap teams every offseason.
 - The Offseason NBA Draft uses each team's actual owned picks for `seasonYear`, injecting drafted rookies onto the owning team's roster and replenishing `seasonYear + 3` picks for all 30 teams.
 
-### 2.8 Language, Persistence & Event Hygiene
+### 2.9 Language, Persistence & Event Hygiene
 - All UI labels, news, awards, modals, and copy are 100% English.
-- Game state auto-persists to `localStorage` under `legacy99_v4_save` (with automatic migration from `legacy99_v3_save`, one-time real-roster sync for Season 1 saves, and contract cap-scale migration) and supports Export/Import JSON backup (plus v3 base64 import compatibility).
+- Game state auto-persists to `localStorage` under `legacy99_v4_save` (with automatic migration from `legacy99_v3_save`, one-time real-roster sync for Season 1 saves, contract cap-scale migration, and v4.4 dynamic sponsorship + level-cap migration) and supports Export/Import JSON backup (plus v3 base64 import compatibility).
 - UI interactivity uses event delegation (`data-action` attributes) rather than inline JS handlers to stay clean inside ES Modules and prevent string-escaping bugs.

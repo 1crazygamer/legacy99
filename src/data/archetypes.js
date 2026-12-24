@@ -135,6 +135,52 @@ export function isValidArchetypeForPosition(pos, name) {
   return getArchetypesForPosition(pos).some((a) => a.name === name);
 }
 
+/**
+ * Computes authentic NBA 2K-style attribute ceilings per position & archetype.
+ * Preserves build identity (e.g., a Floor General PG caps Interior Def around 81
+ * while reaching 99 Playmaking; a Paint Beast C caps Shooting around 80 while reaching 99 Finishing).
+ * Peak build ceiling lands at 95-97 OVR rather than 99 across every single category.
+ */
+export function getArchetypeCaps(pos, name) {
+  const spec = getArchetypeSpec(pos, name);
+  const caps = {};
+  const entries = Object.entries(spec.attrs).sort((a, b) => b[1] - a[1]);
+
+  entries.forEach(([key, base], rank) => {
+    let cap;
+    if (rank === 0) {
+      cap = Math.min(99, Math.max(97, base + 25)); // Primary signature strength (97-99)
+    } else if (rank === 1) {
+      cap = Math.min(98, Math.max(95, base + 24)); // Secondary strength (95-98)
+    } else if (rank === 2) {
+      cap = Math.min(96, Math.max(93, base + 24)); // Core complementary skill (93-96)
+    } else if (rank === 3) {
+      cap = Math.min(94, Math.max(90, base + 23)); // Solid supporting attribute (90-94)
+    } else if (rank === 4) {
+      cap = Math.min(91, Math.max(85, base + 22)); // Secondary weakness (85-91)
+    } else {
+      cap = Math.min(84, Math.max(78, base + 19)); // True off-archetype ceiling (78-84)
+    }
+    caps[key] = cap;
+  });
+
+  // Ensure every archetype can reach a fair 94-96 peak OVR without erasing its core weakness
+  let guard = 0;
+  while (calcPlayerOVR(caps, pos) < 94 && guard < 20) {
+    guard++;
+    for (let i = 0; i < 5; i++) {
+      const k = entries[i][0];
+      const maxAllowed = i === 0 ? 99 : (i === 1 ? 99 : (i === 2 ? 97 : (i === 3 ? 95 : 91)));
+      if (caps[k] < maxAllowed) {
+        caps[k]++;
+        if (calcPlayerOVR(caps, pos) >= 94) break;
+      }
+    }
+  }
+
+  return caps;
+}
+
 const POS_WEIGHTS = {
   PG: { shooting: 0.24, finishing: 0.16, playmaking: 0.26, perimDef: 0.15, intDef: 0.05, athleticism: 0.14 },
   SG: { shooting: 0.27, finishing: 0.20, playmaking: 0.15, perimDef: 0.17, intDef: 0.06, athleticism: 0.15 },

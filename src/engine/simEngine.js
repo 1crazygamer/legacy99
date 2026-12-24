@@ -1,8 +1,26 @@
-import { calcPlayerOVR } from '../data/archetypes.js';
-import { SPONSORS, getAllBadgeEffects, fmt } from '../data/badges.js';
+import { calcPlayerOVR, getArchetypeCaps } from '../data/archetypes.js';
+import {
+  SPONSOR_POOL,
+  MAX_ACTIVE_SPONSORS,
+  MAX_PENDING_OFFERS,
+  MAX_BRAND_LEVEL,
+  MAX_STAFF_LEVEL,
+  DROP_COOLDOWN_GAMES,
+  getAllBadgeEffects,
+  fmt
+} from '../data/badges.js';
 
 export function getPlayerOVR(state) {
   return calcPlayerOVR(state.player.attrs, state.player.pos);
+}
+
+export function getPlayerAttrCaps(state) {
+  return getArchetypeCaps(state.player.pos, state.player.archetype);
+}
+
+export function getPlayerAttrCap(state, key) {
+  const caps = getPlayerAttrCaps(state);
+  return caps[key] || 90;
 }
 
 export function getMyTeam(state) {
@@ -45,11 +63,12 @@ export function getTeamOVR(state, team) {
   });
   if (team.id === state.player.teamId) {
     const bFx = getAllBadgeEffects(state.player.attrs);
-    score += (state.chemistry - 72) * 0.035;
-    score += (state.staff.coach - 1) * 0.55;
-    score += Math.min(1.5, bFx.teamBoost * 0.6);
+    const coachLv = Math.min(MAX_STAFF_LEVEL, state.staff.coach || 1);
+    score += (state.chemistry - 72) * 0.025;
+    score += (coachLv - 1) * 0.30;
+    score += Math.min(1.0, bFx.teamBoost * 0.35);
   }
-  return Math.min(96, Math.round(score * 10) / 10);
+  return Math.min(94, Math.round(score * 10) / 10);
 }
 
 export function hasInfluence(state) {
@@ -62,13 +81,16 @@ export function hasFullControl(state) {
 
 export function getBrandPriceMult(state) {
   const b = state.brand;
-  return (1 + (b.design - 1) * 0.18) * (1 + Math.log10(Math.max(1000, state.fans)) * 0.08);
+  const designLv = Math.min(MAX_BRAND_LEVEL, b.design || 1);
+  return 1 + (designLv - 1) * 0.08 + Math.min(0.24, Math.log10(Math.max(1000, state.fans)) * 0.032);
 }
 
 export function getFlagshipPerGame(state) {
   const b = state.brand;
   if (!b.unlocked || b.flagships <= 0) return 0;
-  return Math.floor(18000 * Math.pow(1.52, Math.min(7, b.flagships - 1)) * (1 + (b.design - 1) * 0.12));
+  const shops = Math.min(MAX_BRAND_LEVEL, b.flagships);
+  const designLv = Math.min(MAX_BRAND_LEVEL, b.design || 1);
+  return Math.floor(12000 * shops * (1 + (designLv - 1) * 0.10));
 }
 
 export function getBrandValuation(state) {
@@ -76,41 +98,55 @@ export function getBrandValuation(state) {
   if (!b.unlocked) return 0;
   return Math.floor(
     250000 +
-    b.totalRevenue * 1.6 +
-    b.flagships * 4000000 +
-    (b.design + b.supply + b.editorial) * 600000 +
-    state.fans * 1.2
+    b.totalRevenue * 1.15 +
+    Math.min(MAX_BRAND_LEVEL, b.flagships) * 2800000 +
+    (Math.min(MAX_BRAND_LEVEL, b.design) + Math.min(MAX_BRAND_LEVEL, b.supply) + Math.min(MAX_BRAND_LEVEL, b.editorial)) * 450000 +
+    state.fans * 0.85
   );
+}
+
+export function getActiveSponsorPayPerGame(state) {
+  return (state.activeSponsors || []).reduce((acc, d) => acc + (d.perGame || 0), 0);
+}
+
+export function getActiveSponsorFansPerGame(state) {
+  return (state.activeSponsors || []).reduce((acc, d) => acc + (d.fansGame || 0), 0);
 }
 
 export function getNetPayPerGame(state) {
   const salaryGame = Math.floor((state.player.contract.annual * 0.42) / 82);
-  const sponsorGame = SPONSORS
-    .filter((sp) => state.sponsors.includes(sp.id))
-    .reduce((a, sp) => a + sp.perGame, 0);
+  const sponsorGame = getActiveSponsorPayPerGame(state);
   const flagshipGame = state.brand.unlocked ? getFlagshipPerGame(state) : 0;
   return salaryGame + sponsorGame + flagshipGame;
 }
 
 export function getAttrCost(state, key) {
   const v = state.player.attrs[key];
-  if (v >= 99) return { tp: Infinity, cash: Infinity };
+  const cap = getPlayerAttrCap(state, key);
+  if (v >= cap) return { tp: Infinity, cash: Infinity, capped: true, cap };
   const d = Math.max(0, v - 64);
+  const starTax = v > 83 ? Math.pow(v - 83, 1.85) * 14 : 0;
+  const eliteTax = v > 91 ? Math.pow(v - 91, 2.15) * 45 : 0;
   return {
-    tp: Math.round(38 + Math.pow(d, 1.44) * 2.5),
-    cash: Math.round(10000 * Math.pow(1.125, Math.max(0, v - 65)))
+    tp: Math.round(42 + Math.pow(d, 1.42) * 2.4 + starTax + eliteTax),
+    cash: Math.round(14000 * Math.pow(1.14, Math.max(0, v - 65))),
+    capped: false,
+    cap
   };
 }
 
 export function getBrandUpgradeCost(state, key) {
-  const lvl = state.brand[key];
-  const bases = { design: 180000, supply: 160000, editorial: 210000, flagships: 1200000 };
-  const exp = key === 'flagships' ? 2.25 : 1.95;
-  return Math.floor(bases[key] * Math.pow(exp, key === 'flagships' ? lvl : lvl - 1));
+  const lvl = state.brand[key] || 0;
+  if (lvl >= MAX_BRAND_LEVEL) return Infinity;
+  const bases = { design: 240000, supply: 220000, editorial: 260000, flagships: 1800000 };
+  const exp = key === 'flagships' ? 2.15 : 2.05;
+  return Math.floor(bases[key] * Math.pow(exp, key === 'flagships' ? lvl : Math.max(0, lvl - 1)));
 }
 
 export function getStaffCost(state, key) {
-  return Math.floor(2500000 * Math.pow(2.1, state.staff[key] - 1));
+  const lvl = state.staff[key] || 1;
+  if (lvl >= MAX_STAFF_LEVEL) return Infinity;
+  return Math.floor(3000000 * Math.pow(2.2, lvl - 1));
 }
 
 /**
@@ -252,6 +288,7 @@ function randNormal() {
 export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {}) {
   const isFiba = !!meta.isFiba;
   const isAllStar = !!meta.isAllStar;
+  const isPlayoff = !!meta.isPlayoff;
   const totalMin = isFiba ? 200 : 240;
   const userOvr = getPlayerOVR(state);
   const { mpg } = getPlayerRoleAndMinutes(state);
@@ -265,21 +302,24 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
     const rot = buildRotation(roster, isUserSide, uMpg, state.player, userOvr);
     const mins = allocateMinutes(rot, totalMin, uMpg, isFiba);
 
-    // Shared team scoring budget calibrated to realistic NBA / All-Star / FIBA scores & win probabilities
+    // Shared team scoring budget calibrated to realistic Regular Season, Playoff, All-Star & FIBA pace/parity
     const strDiff = Math.max(-10, Math.min(10, teamStrength - oppStrength));
     const targetTeamPts = isFiba
-      ? Math.max(60, Math.min(112, Math.round(84 + strDiff * 0.65 + randNormal() * 11.8)))
+      ? Math.max(60, Math.min(112, Math.round(84 + strDiff * 0.62 + randNormal() * 11.8)))
       : (isAllStar
         ? Math.max(136, Math.min(196, Math.round(164 + strDiff * 0.45 + randNormal() * 14)))
-        : Math.max(86, Math.min(142, Math.round(113 + strDiff * 0.52 + randNormal() * 15.2))));
+        : (isPlayoff
+          ? Math.max(82, Math.min(134, Math.round(106 + strDiff * 0.36 + randNormal() * 16.0)))
+          : Math.max(86, Math.min(142, Math.round(113 + strDiff * 0.48 + randNormal() * 15.4)))));
 
     // Compute normalized offensive usage shares on one common OVR scale (prevents additive team score inflation)
     const a = state.player.attrs;
+    const poDefFactor = isPlayoff ? 0.94 : 1.0;
     const shares = rot.map((p, idx) => {
       const min = mins[idx] || 6;
       const mFac = min / (isFiba ? 30 : 36);
       const basePower = p.isUser
-        ? Math.max(4.0, (userOvr - 66) * 0.90 + (a.shooting + a.finishing - 140) * 0.11 + Math.min(3.6, bFx.ppg * 0.50))
+        ? Math.max(4.0, ((userOvr - 66) * 0.88 + (a.shooting + a.finishing - 140) * 0.10 + Math.min(3.2, bFx.ppg * 0.45)) * poDefFactor)
         : Math.max(3.5, (p.ovr - 66) * 0.90);
       return Math.max(0.4, basePower * mFac * (0.72 + Math.random() * 0.56));
     });
@@ -295,22 +335,22 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
       let tpProb, twoProb, threeShare, reb, ast, stl, blk, tov;
 
       if (p.isUser) {
-        const fgBase = Math.min(0.60, Math.max(0.40, 0.42 + (a.shooting * 0.45 + a.finishing * 0.55 - 66) * 0.0038 + bFx.fgPct * 0.75));
-        tpProb = Math.min(0.48, Math.max(0.26, 0.29 + (a.shooting - 66) * 0.0045 + bFx.fgPct * 0.4));
-        twoProb = Math.min(0.65, fgBase + 0.06);
+        const fgBase = Math.min(0.60, Math.max(0.40, 0.42 + (a.shooting * 0.45 + a.finishing * 0.55 - 66) * 0.0038 + bFx.fgPct * 0.70));
+        tpProb = Math.min(0.47, Math.max(0.26, 0.29 + (a.shooting - 66) * 0.0044 + bFx.fgPct * 0.38));
+        twoProb = Math.min(0.64, fgBase + 0.06);
         threeShare = a.shooting >= 84 ? 0.39 : (a.shooting >= 74 ? 0.27 : 0.11);
 
         const rawReb = isBig
-          ? (((a.intDef - 60) * 0.20 + (a.athleticism - 60) * 0.09 + 2.4) * mFac + bFx.rpg * 0.65)
-          : (((a.intDef - 55) * 0.09 + (a.athleticism - 60) * 0.08 + 1.6) * mFac + bFx.rpg * 0.55);
+          ? (((a.intDef - 60) * 0.20 + (a.athleticism - 60) * 0.09 + 2.4) * mFac + bFx.rpg * 0.62)
+          : (((a.intDef - 55) * 0.09 + (a.athleticism - 60) * 0.08 + 1.6) * mFac + bFx.rpg * 0.52);
         const rawAst = isGuard
-          ? (((a.playmaking - 62) * 0.24 + 1.8) * mFac + bFx.apg * 0.70)
-          : (((a.playmaking - 62) * 0.14 + 0.9) * mFac + bFx.apg * 0.55);
+          ? (((a.playmaking - 62) * 0.24 + 1.8) * mFac + bFx.apg * 0.68)
+          : (((a.playmaking - 62) * 0.14 + 0.9) * mFac + bFx.apg * 0.52);
 
         reb = Math.max(0, Math.round(rawReb + randNormal() * (isBig ? 2.9 : 2.1)));
         ast = Math.max(0, Math.round(rawAst + randNormal() * (isGuard ? 2.7 : 1.8)));
-        stl = Math.max(0, Math.round(((a.perimDef - 64) * 0.05 * mFac + bFx.spg * 0.8) + (Math.random() * 1.4 - 0.55)));
-        blk = Math.max(0, Math.round(((a.intDef - 65) * (isBig ? 0.068 : 0.02) * mFac + bFx.bpg * 0.8) + (Math.random() * 1.3 - 0.55)));
+        stl = Math.max(0, Math.round(((a.perimDef - 64) * 0.05 * mFac + bFx.spg * 0.75) + (Math.random() * 1.4 - 0.55)));
+        blk = Math.max(0, Math.round(((a.intDef - 65) * (isBig ? 0.068 : 0.02) * mFac + bFx.bpg * 0.75) + (Math.random() * 1.3 - 0.55)));
       } else {
         const ovrDelta = Math.max(2, p.ovr - 64);
         const fgBase = Math.min(0.56, 0.42 + (p.ovr - 70) * 0.0035);
@@ -364,8 +404,10 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
     return { lines, totalPts };
   };
 
-  const rA = teamA.ovrOverride || getTeamOVR(state, teamA);
-  const rB = teamB.ovrOverride || getTeamOVR(state, teamB);
+  const homeBoostA = meta.homeSide === 'A' ? 1.35 : 0;
+  const homeBoostB = meta.homeSide === 'B' ? 1.35 : 0;
+  const rA = (teamA.ovrOverride || getTeamOVR(state, teamA)) + homeBoostA;
+  const rB = (teamB.ovrOverride || getTeamOVR(state, teamB)) + homeBoostB;
   const sideA = simSide(teamA.roster, userSide === 'A', rA, rB);
   const sideB = simSide(teamB.roster, userSide === 'B', rB, rA);
 
@@ -382,8 +424,8 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
   return {
     id: `g_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     label: meta.label || 'NBA Game',
-    type: meta.type || (isFiba ? 'fiba' : (isAllStar ? 'allstar' : (meta.isPlayIn ? 'playin' : (meta.isPlayoff ? 'playoff' : 'nba')))),
-    isPlayoff: !!meta.isPlayoff,
+    type: meta.type || (isFiba ? 'fiba' : (isAllStar ? 'allstar' : (meta.isPlayIn ? 'playin' : (isPlayoff ? 'playoff' : 'nba')))),
+    isPlayoff,
     isPlayIn: !!meta.isPlayIn,
     isAllStar,
     isFiba,
@@ -432,9 +474,8 @@ export function fastSimAIStats(team) {
 export function fastSimAIGame(state, teamA, teamB) {
   const rA = getTeamOVR(state, teamA);
   const rB = getTeamOVR(state, teamB);
-  const probA = Math.min(0.87, Math.max(0.13, 0.5 + (rA - rB) * 0.032 + 0.02));
-  const aWins = Math.random() < probA;
-  return aWins;
+  const probA = Math.min(0.86, Math.max(0.14, 0.5 + (rA - rB) * 0.030 + 0.02));
+  return Math.random() < probA;
 }
 
 export function applyBoxToSeasonStats(team, lines, isRegularSeason) {
@@ -454,11 +495,203 @@ export function applyBoxToSeasonStats(team, lines, isRegularSeason) {
   });
 }
 
+// ================================================================
+// DYNAMIC MOMENTARY SPONSORSHIP ENGINE
+// ================================================================
+
+export function spawnSponsorOffer(state, triggerReason = 'Market Inquiry', hooks = null) {
+  if (!Array.isArray(state.activeSponsors)) state.activeSponsors = [];
+  if (!Array.isArray(state.sponsorOffers)) state.sponsorOffers = [];
+  if (state.sponsorOffers.length >= MAX_PENDING_OFFERS) return null;
+
+  const ovr = getPlayerOVR(state);
+  const fans = state.fans || 0;
+  const activeCats = new Set(state.activeSponsors.map((s) => s.cat));
+  const pendingBrandIds = new Set(state.sponsorOffers.map((o) => o.brandId));
+  const pendingCats = new Set(state.sponsorOffers.map((o) => o.cat));
+
+  // Filter brands eligible by OVR/fans (allow slightly aspirational stretch during Playoffs/All-Star)
+  const hypeBoost = /All-Star|Playoff|35\+|Championship/i.test(triggerReason) ? 1.2 : 1.0;
+  let candidates = SPONSOR_POOL.filter((b) =>
+    ovr + (hypeBoost > 1 ? 2 : 0) >= b.minOvr &&
+    fans * hypeBoost >= b.minFans * 0.7 &&
+    !activeCats.has(b.cat) &&
+    !pendingBrandIds.has(b.id) &&
+    !pendingCats.has(b.cat)
+  );
+
+  // Fallback to entry-level brand if rookie hasn't met fan thresholds yet
+  if (candidates.length === 0) {
+    candidates = SPONSOR_POOL.filter((b) =>
+      b.minOvr <= Math.max(74, ovr + 1) &&
+      !activeCats.has(b.cat) &&
+      !pendingBrandIds.has(b.id)
+    );
+  }
+  if (candidates.length === 0) return null;
+
+  // Prefer higher-tier brands matching the player's current stature
+  candidates.sort((a, b) => (b.minOvr - a.minOvr) + (Math.random() * 8 - 4));
+  const brand = candidates[Math.floor(Math.random() * Math.min(3, candidates.length))];
+
+  // Pick a dynamic contract structure
+  const roll = Math.random();
+  let dealType, durationGames, perGameMult, bonusMult, compMult, expiresIn;
+  if (brand.prestige && ovr >= brand.minOvr && roll < 0.48) {
+    dealType = 'Signature Multi-Year';
+    durationGames = 110 + Math.floor(Math.random() * 42); // ~1.5-2 seasons
+    perGameMult = 1.12;
+    bonusMult = 1.25;
+    compMult = 1.35;
+    expiresIn = 9;
+  } else if (roll < 0.42) {
+    dealType = 'Flash Campaign';
+    durationGames = 18 + Math.floor(Math.random() * 10); // 18-27 games
+    perGameMult = 0.85;
+    bonusMult = 1.30;
+    compMult = 0.70;
+    expiresIn = 6;
+  } else if (roll < 0.78) {
+    dealType = 'Half-Season Deal';
+    durationGames = 36 + Math.floor(Math.random() * 14); // 36-49 games
+    perGameMult = 1.0;
+    bonusMult = 1.0;
+    compMult = 0.95;
+    expiresIn = 8;
+  } else {
+    dealType = 'Season Ambassador';
+    durationGames = 72 + Math.floor(Math.random() * 16); // ~1 full season
+    perGameMult = 1.05;
+    bonusMult = 0.90;
+    compMult = 1.20;
+    expiresIn = 9;
+  }
+
+  const starScale = 1 + Math.max(0, ovr - brand.minOvr) * 0.045 + Math.min(0.35, Math.log10(Math.max(1000, fans / Math.max(1000, brand.minFans))) * 0.14);
+  const variance = 0.90 + Math.random() * 0.22;
+  const roundK = (v) => Math.max(1000, Math.round(v / 500) * 500);
+
+  const offer = {
+    id: `off_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    brandId: brand.id,
+    name: brand.name,
+    cat: brand.cat,
+    desc: brand.desc,
+    dealType,
+    triggerReason,
+    perGame: roundK(brand.basePerGame * perGameMult * starScale * variance),
+    fansGame: Math.round(brand.baseFans * (0.9 + Math.random() * 0.25)),
+    bonus: roundK(brand.baseBonus * bonusMult * starScale * variance),
+    completionBonus: roundK(brand.baseBonus * compMult * starScale * variance),
+    durationGames,
+    expiresIn
+  };
+
+  state.sponsorOffers.unshift(offer);
+  if (hooks && hooks.addNews && /All-Star|Playoff|35\+/.test(triggerReason)) {
+    hooks.addNews(`Endorsement Offer: ${offer.name} pitched a ${offer.durationGames}G ${offer.dealType} (${triggerReason}).`);
+  }
+  return offer;
+}
+
+export function tickSponsorsPerGame(state, uLine, hooks = {}) {
+  if (!Array.isArray(state.activeSponsors)) state.activeSponsors = [];
+  if (!Array.isArray(state.sponsorOffers)) state.sponsorOffers = [];
+  if (typeof state.sponsorCooldown !== 'number') state.sponsorCooldown = 8;
+
+  // 1. Tick down active time-limited contracts
+  const stillActive = [];
+  for (const deal of state.activeSponsors) {
+    deal.gamesLeft = Math.max(0, (deal.gamesLeft || 1) - 1);
+    if (deal.gamesLeft <= 0) {
+      const comp = deal.completionBonus || 0;
+      if (comp > 0) state.cash += comp;
+      if (hooks.addNews) {
+        hooks.addNews(`Endorsement Completed: ${deal.name} contract finished${comp > 0 ? ` (+$${fmt(comp)} completion bonus)` : ''}.`);
+      }
+      if (hooks.toast) {
+        hooks.toast(`${deal.name} deal completed! +$${fmt(comp)} bonus (slot open).`);
+      }
+    } else {
+      stillActive.push(deal);
+    }
+  }
+  state.activeSponsors = stillActive;
+
+  // 2. Decay momentary incoming offers (disappear if ignored)
+  const stillOpen = [];
+  for (const off of state.sponsorOffers) {
+    off.expiresIn = Math.max(0, (off.expiresIn || 1) - 1);
+    if (off.expiresIn > 0) {
+      stillOpen.push(off);
+    }
+  }
+  state.sponsorOffers = stillOpen;
+
+  // 3. Dynamic incoming offer triggers
+  state.sponsorCooldown = Math.max(0, state.sponsorCooldown - 1);
+  if (uLine && uLine.pts >= 35 && state.sponsorOffers.length < MAX_PENDING_OFFERS && Math.random() < 0.45) {
+    spawnSponsorOffer(state, `${uLine.pts}-PT Spotlight`, hooks);
+    state.sponsorCooldown = Math.max(state.sponsorCooldown, 10);
+  } else if (state.sponsorCooldown <= 0 && state.sponsorOffers.length < MAX_PENDING_OFFERS) {
+    const trigger = state.activeSponsors.length === 0 ? 'Agent Pitch' : 'Market Inquiry';
+    spawnSponsorOffer(state, trigger, hooks);
+    state.sponsorCooldown = 11 + Math.floor(Math.random() * 8); // Every 11-18 games
+  }
+}
+
+export function acceptSponsorOffer(state, offerId, hooks = {}) {
+  if (!Array.isArray(state.activeSponsors)) state.activeSponsors = [];
+  if (!Array.isArray(state.sponsorOffers)) state.sponsorOffers = [];
+
+  const idx = state.sponsorOffers.findIndex((o) => o.id === offerId);
+  if (idx < 0) return { ok: false, message: 'Offer is no longer available.' };
+  const off = state.sponsorOffers[idx];
+
+  if (state.activeSponsors.length >= MAX_ACTIVE_SPONSORS) {
+    return { ok: false, message: `All ${MAX_ACTIVE_SPONSORS} endorsement slots are full — wait for a deal to expire.` };
+  }
+  if (state.activeSponsors.some((s) => s.cat === off.cat)) {
+    return { ok: false, message: `You already have an active ${off.cat} endorsement.` };
+  }
+
+  state.sponsorOffers.splice(idx, 1);
+  state.cash += off.bonus;
+  state.activeSponsors.push({
+    id: `deal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    brandId: off.brandId,
+    name: off.name,
+    cat: off.cat,
+    desc: off.desc,
+    dealType: off.dealType,
+    perGame: off.perGame,
+    fansGame: off.fansGame,
+    bonus: off.bonus,
+    completionBonus: off.completionBonus,
+    totalGames: off.durationGames,
+    gamesLeft: off.durationGames,
+    signedSeason: state.seasonNum || 1
+  });
+
+  if (hooks.addNews) {
+    hooks.addNews(`${state.player.name} signed a ${off.durationGames}G ${off.dealType} with ${off.name} (+$${fmt(off.bonus)} signing bonus).`);
+  }
+  return { ok: true, message: `Signed ${off.name} (${off.durationGames}G) • +$${fmt(off.bonus)} bonus` };
+}
+
+export function declineSponsorOffer(state, offerId) {
+  if (!Array.isArray(state.sponsorOffers)) return false;
+  const idx = state.sponsorOffers.findIndex((o) => o.id === offerId);
+  if (idx < 0) return false;
+  state.sponsorOffers.splice(idx, 1);
+  return true;
+}
+
 /**
- * Records user stats, career totals, Box Logs, cash, fans, TP, and chemistry from a completed box score.
+ * Records user stats, career totals, Box Logs, cash, fans, TP, chemistry, and dynamic sponsors.
  * Safely supports userSide === 'A' | 'B' AND spectated games (userSide === null).
  */
-export function recordUserFromBox(state, box, addNews) {
+export function recordUserFromBox(state, box, addNews, toast = null) {
   // Always record box score in Box Logs (keep latest 30 so FIBA + Playoffs + NBA history stays accessible)
   state.gameLogs.unshift(box);
   if (state.gameLogs.length > 30) state.gameLogs.pop();
@@ -499,25 +732,26 @@ export function recordUserFromBox(state, box, addNews) {
 
   // Earnings, Fans & Training XP
   const bFx = getAllBadgeEffects(p.attrs);
-  const mult = box.isFiba ? 1.4 : (box.isPlayoff ? 1.5 : (box.isPlayIn ? 1.35 : (box.isAllStar ? 1.6 : 1.0)));
+  const mult = box.isFiba ? 1.35 : (box.isPlayoff ? 1.35 : (box.isPlayIn ? 1.25 : (box.isAllStar ? 1.45 : 1.0)));
 
   if (!box.isFiba && !box.isAllStar) {
     state.cash += Math.floor(getNetPayPerGame(state) * mult);
   }
 
-  const sponsorFans = SPONSORS
-    .filter((sp) => state.sponsors.includes(sp.id))
-    .reduce((acc, sp) => acc + sp.fansGame, 0);
+  const sponsorFans = getActiveSponsorFansPerGame(state);
+  const editorialLv = Math.min(MAX_BRAND_LEVEL, state.brand.editorial || 1);
   const perfFans = Math.floor(
-    (uLine.pts * 15 + (won ? 180 : 50) + bFx.fans + (getPlayerOVR(state) >= 85 ? 450 : 0)) *
-    (state.brand.unlocked ? (1 + (state.brand.editorial - 1) * 0.25) : 1)
+    (uLine.pts * 14 + (won ? 160 : 45) + bFx.fans * 0.85 + (getPlayerOVR(state) >= 85 ? 360 : 0)) *
+    (state.brand.unlocked ? (1 + (editorialLv - 1) * 0.16) : 1)
   );
-  const extraFans = box.isFiba ? 1200 : (box.isAllStar ? 3500 : sponsorFans);
+  const extraFans = box.isFiba ? 1100 : (box.isAllStar ? 3000 : sponsorFans);
   state.fans += Math.floor((perfFans + extraFans) * mult);
 
-  const staffTpMult = 1 + (state.staff.analytics - 1) * 0.15 + (state.staff.medical - 1) * 0.1;
+  const analyticsLv = Math.min(MAX_STAFF_LEVEL, state.staff.analytics || 1);
+  const medicalLv = Math.min(MAX_STAFF_LEVEL, state.staff.medical || 1);
+  const staffTpMult = 1 + (analyticsLv - 1) * 0.08 + (medicalLv - 1) * 0.05;
   const earnedTp = Math.round(
-    (9 + uLine.pts * 0.28 + (uLine.reb + uLine.ast) * 0.35 + (uLine.stl + uLine.blk) * 0.6 + (won ? 4 : 0)) *
+    (6 + uLine.pts * 0.19 + (uLine.reb + uLine.ast) * 0.22 + (uLine.stl + uLine.blk) * 0.40 + (won ? 2.5 : 0)) *
     staffTpMult * mult
   );
   state.tp += earnedTp;
@@ -526,37 +760,74 @@ export function recordUserFromBox(state, box, addNews) {
     if (state.duoWorkoutCooldown > 0) {
       state.duoWorkoutCooldown = Math.max(0, state.duoWorkoutCooldown - 1);
     }
-    state.chemistry = Math.min(100, Math.max(40, state.chemistry + (won ? 0.35 : -0.35)));
+    state.chemistry = Math.min(100, Math.max(40, state.chemistry + (won ? 0.32 : -0.35)));
     if (uLine.pts >= 45 && addNews) {
       addNews(`${p.name} erupted for ${uLine.pts} PTS vs ${oppSide.id}!`);
     }
+    tickSponsorsPerGame(state, uLine, { addNews, toast });
   }
 
   return uLine;
 }
 
+/**
+ * Seasonal Fashion Drop progression:
+ * - Enforces a fixed 18-game retail window with fan/supply-driven sell-through demand
+ * - Triggers 25-game studio cooldown after sellout or seasonal clearance (45% markdown on unsold stock)
+ * - Prevents infinite drop-after-drop money farming
+ */
 export function advanceBrandPerGame(state, toast) {
   const b = state.brand;
-  if (!b.unlocked || !b.activeDrop) return;
-  const d = b.activeDrop;
-  const hypeRate = 1 + Math.log10(Math.max(1000, state.fans)) * 0.22;
-  const soldNow = Math.min(d.units - d.sold, Math.ceil((38 + (b.supply - 1) * 32) * hypeRate));
+  if (!b || !b.unlocked) return;
 
+  if (!b.activeDrop) {
+    if (b.dropCooldown > 0) {
+      b.dropCooldown = Math.max(0, b.dropCooldown - 1);
+    }
+    return;
+  }
+
+  const d = b.activeDrop;
+  const windowGames = d.windowGames || 18;
+  if (typeof d.gamesLeft !== 'number') d.gamesLeft = windowGames;
+  d.gamesLeft = Math.max(0, d.gamesLeft - 1);
+
+  const supplyLv = Math.min(MAX_BRAND_LEVEL, b.supply || 1);
+  const editorialLv = Math.min(MAX_BRAND_LEVEL, b.editorial || 1);
+  const fanRatio = Math.min(1.45, Math.max(0.58, Math.sqrt(Math.max(15000, state.fans) / Math.max(60000, d.reqFans || 150000))));
+  const supplyFactor = 0.68 + (supplyLv - 1) * 0.16;
+  const marketRoll = 0.72 + Math.random() * 0.54;
+  const basePerGame = d.units / windowGames;
+  const soldNow = Math.min(d.units - d.sold, Math.max(1, Math.round(basePerGame * fanRatio * supplyFactor * marketRoll)));
+
+  const unitRetail = d.price * getBrandPriceMult(state);
   if (soldNow > 0) {
     d.sold += soldNow;
-    const rev = Math.floor(soldNow * d.price * getBrandPriceMult(state));
+    const rev = Math.floor(soldNow * unitRetail);
     state.cash += rev;
     b.totalRevenue += rev;
   }
 
   if (d.sold >= d.units) {
-    const bonus = Math.floor(d.units * d.price * getBrandPriceMult(state) * 0.2);
-    const hype = Math.floor(d.hypeGain * (1 + (b.editorial - 1) * 0.3));
+    const bonus = Math.floor(d.units * unitRetail * 0.10);
+    const hype = Math.floor(d.hypeGain * (1 + (editorialLv - 1) * 0.18));
     state.cash += bonus;
     state.fans += hype;
     b.totalRevenue += bonus;
     b.totalSoldOut++;
     b.activeDrop = null;
-    if (toast) toast(`${d.name} SOLD OUT! +$${fmt(bonus)} & +${fmt(hype)} fans`);
+    b.dropCooldown = DROP_COOLDOWN_GAMES;
+    if (toast) toast(`${d.name} SOLD OUT! +$${fmt(bonus)} bonus & +${fmt(hype)} fans (${DROP_COOLDOWN_GAMES}G studio cooldown)`);
+  } else if (d.gamesLeft <= 0) {
+    const unsold = Math.max(0, d.units - d.sold);
+    const clearanceRev = Math.floor(unsold * d.price * 0.45);
+    const sellPct = Math.round((d.sold / Math.max(1, d.units)) * 100);
+    const partialHype = Math.floor(d.hypeGain * (sellPct / 100) * 0.5);
+    state.cash += clearanceRev;
+    state.fans += partialHype;
+    b.totalRevenue += clearanceRev;
+    b.activeDrop = null;
+    b.dropCooldown = DROP_COOLDOWN_GAMES;
+    if (toast) toast(`${d.name} window closed (${sellPct}% full-price) — cleared remainder for +$${fmt(clearanceRev)}`);
   }
 }

@@ -1,5 +1,5 @@
 import { SALARY_CAP, LUXURY_TAX, SECOND_APRON } from '../data/nbaRosters.js';
-import { fmt, escapeHtml } from '../data/badges.js';
+import { MAX_STAFF_LEVEL, fmt, escapeHtml } from '../data/badges.js';
 import {
   getPlayerOVR,
   getMyTeam,
@@ -48,8 +48,8 @@ function renderDuoWorkoutCard(state, ui) {
       : `OVR Dev: <b style="color:#FFFFFF">${prev.curTeammateDev}% → ${Math.min(99, prev.curTeammateDev + prev.youngDevGain)}%</b>`)
     : `<span style="color:var(--muted)">Prime Veteran Mentor</span>`;
 
-  const userSkillLine = prev.curAttrVal >= 99
-    ? `<span style="color:var(--gold)">Maxed at 99</span>`
+  const userSkillLine = prev.isAtCap
+    ? `<span style="color:var(--gold)">Capped at ${prev.attrCap}</span>`
     : (prev.willPopUserAttr
       ? `<span style="color:var(--green);font-weight:800">${escapeHtml(prev.focus.label)} ${prev.curAttrVal} → ${prev.curAttrVal + 1}</span>`
       : `${escapeHtml(prev.focus.label)}: <b style="color:#FFFFFF">+${prev.skillProgGain}%</b> (${prev.curSkillProg}% → ${prev.curSkillProg + prev.skillProgGain}%)`);
@@ -375,21 +375,25 @@ export function renderLeagueView(state, ui) {
     // FRONT OFFICE: Duo Workout + Trade Machine + Franchise Staff
     const staffCard = hasFullControl(state)
       ? `<div class="card">
-          <div class="card-header"><span class="card-title">${icon('building', 13)} Ownership & Franchise Staff</span><span class="pill sm green">Full Control</span></div>
+          <div class="card-header"><span class="card-title">${icon('building', 13)} Ownership & Franchise Staff</span><span class="pill sm green">Max Lv.${MAX_STAFF_LEVEL}</span></div>
           <div class="item-list">
             ${[
-              { k: 'coach', n: 'Head Coach & Tactics', d: 'Boosts Team OVR & Playoff win rate' },
-              { k: 'analytics', n: 'Player Dev & Analytics', d: '+15% Training XP earned per game' },
-              { k: 'medical', n: 'Performance & Bio-Lab', d: '+10% Training XP & consistency' }
+              { k: 'coach', n: 'Head Coach & Tactics', d: 'Boosts Team OVR & Playoff tactics' },
+              { k: 'analytics', n: 'Player Dev & Analytics', d: '+8% Training XP earned per game' },
+              { k: 'medical', n: 'Performance & Bio-Lab', d: '+5% Training XP & consistency' }
             ].map((st) => {
+              const lvl = state.staff[st.k] || 1;
+              const maxed = lvl >= MAX_STAFF_LEVEL;
               const cost = getStaffCost(state, st.k);
               return `
                 <div class="row-item">
                   <div class="row-info">
-                    <div class="row-title">${st.n} <span class="ovr-chip">Lv.${state.staff[st.k]}</span></div>
+                    <div class="row-title">${st.n} <span class="ovr-chip">Lv.${lvl}/${MAX_STAFF_LEVEL}</span></div>
                     <div class="row-desc">${st.d}</div>
                   </div>
-                  <button type="button" class="buy-btn lime-btn" data-action="buy-staff" data-staff="${st.k}" ${state.cash < cost ? 'disabled' : ''}>$${fmt(cost)}</button>
+                  ${maxed
+                    ? `<button type="button" class="buy-btn owned" disabled>MAX</button>`
+                    : `<button type="button" class="buy-btn lime-btn" data-action="buy-staff" data-staff="${st.k}" ${state.cash < cost ? 'disabled' : ''}>$${fmt(cost)}</button>`}
                 </div>`;
             }).join('')}
           </div>

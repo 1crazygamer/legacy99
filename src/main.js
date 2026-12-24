@@ -2,9 +2,11 @@ import {
   ATTR_META,
   BADGES,
   TIER_NAMES,
-  SPONSORS,
   BRAND_DROPS,
   DILEMMAS,
+  MAX_DROPS_PER_SEASON,
+  MAX_BRAND_LEVEL,
+  MAX_STAFF_LEVEL,
   getBadgeTier,
   fmt
 } from './data/badges.js';
@@ -18,12 +20,15 @@ import {
 } from './engine/storage.js';
 import {
   getPlayerOVR,
+  getPlayerAttrCap,
   getMyTeam,
   getPlayerRoleAndMinutes,
   getAttrCost,
   getBrandUpgradeCost,
   getStaffCost,
-  hasFullControl
+  hasFullControl,
+  acceptSponsorOffer,
+  declineSponsorOffer
 } from './engine/simEngine.js';
 import {
   createInitialState,
@@ -131,19 +136,24 @@ function updateHUD() {
 
   const canUpgrade = ATTR_META.some((m) => {
     const cost = getAttrCost(state, m.k);
-    return state.tp >= cost.tp && state.cash >= cost.cash;
+    return !cost.capped && state.tp >= cost.tp && state.cash >= cost.cash;
   });
   const canDuo = (state.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => state.cash >= getDuoWorkoutCost(p));
-  const canSponsor = SPONSORS.some((sp) => !state.sponsors.includes(sp.id) && ovr >= sp.reqOvr && state.fans >= sp.reqFans);
+  const hasSponsorOffer = (state.sponsorOffers || []).length > 0;
   const canUnlockBrand = !state.brand.unlocked && ovr >= 80 && state.fans >= 150000 && state.cash >= 250000;
-  const canDrop = state.brand.unlocked && !state.brand.activeDrop && BRAND_DROPS.some((d) => state.cash >= d.launchCost && state.fans >= d.reqFans);
+  const canDrop =
+    state.brand.unlocked &&
+    !state.brand.activeDrop &&
+    (state.brand.dropCooldown || 0) <= 0 &&
+    (state.brand.dropsThisSeason || 0) < MAX_DROPS_PER_SEASON &&
+    BRAND_DROPS.some((d) => state.cash >= d.launchCost && state.fans >= d.reqFans);
 
   document.getElementById('dot-career').classList.toggle(
     'show',
     !!state.pendingDilemma || canUpgrade || state.phase === 'allstar' || state.phase === 'playin' || state.phase === 'offseason'
   );
   document.getElementById('dot-league').classList.toggle('show', canDuo);
-  document.getElementById('dot-deals').classList.toggle('show', canSponsor);
+  document.getElementById('dot-deals').classList.toggle('show', hasSponsorOffer);
   document.getElementById('dot-brand').classList.toggle('show', canUnlockBrand || canDrop);
 }
 
@@ -175,8 +185,10 @@ function processOffline() {
   if (!state || !state.brand.unlocked) return;
   const diffSec = Math.floor((Date.now() - (state.lastActive || Date.now())) / 1000);
   if (diffSec < 120) return;
-  const hrs = Math.min(12, diffSec / 3600);
-  const hourlyRev = (state.brand.flagships * 18000 + state.brand.design * 4500) * (1 + Math.log10(Math.max(10, state.fans)) * 0.15);
+  const hrs = Math.min(8, diffSec / 3600);
+  const shops = Math.min(MAX_BRAND_LEVEL, state.brand.flagships || 0);
+  const design = Math.min(MAX_BRAND_LEVEL, state.brand.design || 1);
+  const hourlyRev = (shops * 3500 + design * 1200) * (1 + Math.log10(Math.max(10, state.fans)) * 0.08);
   const earned = Math.floor(hourlyRev * hrs);
   if (earned < 1000) return;
 
@@ -305,8 +317,9 @@ function handleAction(btn) {
 
     case 'buy-attr': {
       const key = btn.dataset.attr;
+      const cap = getPlayerAttrCap(state, key);
       const cost = getAttrCost(state, key);
-      if (state.player.attrs[key] >= 99 || state.tp < cost.tp || state.cash < cost.cash) return;
+      if (state.player.attrs[key] >= cap || state.tp < cost.tp || state.cash < cost.cash) return;
       const before = BADGES.map((b) => getBadgeTier(b, state.player.attrs));
       state.tp -= cost.tp;
       state.cash -= cost.cash;
@@ -388,6 +401,7 @@ function handleAction(btn) {
     case 'buy-staff': {
       if (!hasFullControl(state)) return;
       const key = btn.dataset.staff;
+      if ((state.staff[key] || 1) >= MAX_STAFF_LEVEL) return;
       const cost = getStaffCost(state, key);
       if (state.cash < cost) return;
       state.cash -= cost;
@@ -403,6 +417,8 @@ function handleAction(btn) {
       if (inp && inp.value.trim()) state.brand.name = inp.value.trim().toUpperCase();
       state.cash -= 250000;
       state.brand.unlocked = true;
+      state.brand.dropsThisSeason = 0;
+      state.brand.dropCooldown = 0;
       addNews(`${state.player.name} launched independent fashion label ${state.brand.name}.`);
       toast(`${state.brand.name} is now LIVE!`);
       commitAndRender();
@@ -411,17 +427,27 @@ function handleAction(btn) {
 
     case 'launch-drop': {
       if (!state.brand.unlocked || state.brand.activeDrop) return;
+      if ((state.brand.dropsThisSeason || 0) >= MAX_DROPS_PER_SEASON) {
+        toast(`Seasonal limit reached (${MAX_DROPS_PER_SEASON} collections per NBA season).`);
+        return;
+      }
+      if ((state.brand.dropCooldown || 0) > 0) {
+        toast(`Studio cooldown active — wait ${state.brand.dropCooldown} more game(s).`);
+        return;
+      }
       const d = BRAND_DROPS.find((x) => x.id === btn.dataset.dropId);
       if (!d || state.cash < d.launchCost || state.fans < d.reqFans) return;
       state.cash -= d.launchCost;
-      state.brand.activeDrop = { ...d, sold: 0 };
-      toast(`Drop Launched: ${d.name}`);
+      state.brand.dropsThisSeason = (state.brand.dropsThisSeason || 0) + 1;
+      state.brand.activeDrop = { ...d, sold: 0, gamesLeft: d.windowGames || 18 };
+      toast(`Collection Launched: ${d.name} (${d.windowGames || 18}G retail window)`);
       commitAndRender();
       break;
     }
 
     case 'buy-brand-upgrade': {
       const key = btn.dataset.key;
+      if ((state.brand[key] || 0) >= MAX_BRAND_LEVEL) return;
       const cost = getBrandUpgradeCost(state, key);
       if (!state.brand.unlocked || state.cash < cost) return;
       state.cash -= cost;
@@ -430,15 +456,18 @@ function handleAction(btn) {
       break;
     }
 
-    case 'sign-sponsor': {
-      const id = btn.dataset.sponsorId;
-      if (state.sponsors.includes(id)) return;
-      const sp = SPONSORS.find((x) => x.id === id);
-      if (!sp || getPlayerOVR(state) < sp.reqOvr || state.fans < sp.reqFans) return;
-      state.sponsors.push(id);
-      state.cash += sp.bonus;
-      toast(`Signed ${sp.name} (+$${fmt(sp.bonus)} bonus)`);
-      commitAndRender();
+    case 'accept-sponsor': {
+      const res = acceptSponsorOffer(state, btn.dataset.offerId, hooks);
+      toast(res.message);
+      if (res.ok) commitAndRender();
+      break;
+    }
+
+    case 'decline-sponsor': {
+      if (declineSponsorOffer(state, btn.dataset.offerId)) {
+        toast('Passed on endorsement offer.');
+        commitAndRender();
+      }
       break;
     }
 
