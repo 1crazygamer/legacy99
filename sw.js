@@ -1,4 +1,4 @@
-const CACHE_NAME = 'legacy99-v4.5.0';
+const CACHE_NAME = 'legacy99-v4.6.0';
 const APP_ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const APP_ASSETS = [
   './src/data/badges.js',
   './src/data/fiba.js',
   './src/data/nbaRosters.js',
+  './src/engine/chemistryRivalry.js',
   './src/engine/simEngine.js',
   './src/engine/seasonFlow.js',
   './src/engine/tradeEngine.js',
@@ -29,7 +30,13 @@ const APP_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_ASSETS))
+      .then((cache) => Promise.all(
+        APP_ASSETS.map((url) =>
+          fetch(new Request(url, { cache: 'reload' }))
+            .then((res) => (res && res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -49,9 +56,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first so GitHub Pages updates appear immediately, with offline cache fallback
+  // Network-first with HTTP revalidation so updated ES modules never clash with stale disk cache
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
@@ -59,6 +66,9 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+      .catch(() =>
+        caches.match(event.request, { ignoreSearch: true })
+          .then((cached) => cached || caches.match('./index.html'))
+      )
   );
 });

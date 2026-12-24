@@ -9,6 +9,14 @@ import {
   getAllBadgeEffects,
   fmt
 } from '../data/badges.js';
+import {
+  getChemistryProfile,
+  getActiveRivalry,
+  applyPostGameChemistry,
+  recordRivalryGameResult,
+  RIVALRY_FANS_MULT,
+  RIVALRY_DEMAND_BOOST
+} from './chemistryRivalry.js';
 
 export function getPlayerOVR(state) {
   return calcPlayerOVR(state.player.attrs, state.player.pos);
@@ -64,11 +72,22 @@ export function getTeamOVR(state, team) {
   if (team.id === state.player.teamId) {
     const bFx = getAllBadgeEffects(state.player.attrs);
     const coachLv = Math.min(MAX_STAFF_LEVEL, state.staff.coach || 1);
-    score += (state.chemistry - 72) * 0.025;
+    const chemProfile = getChemistryProfile(state.chemistry);
+    score += chemProfile.ovrMod;
     score += (coachLv - 1) * 0.30;
     score += Math.min(1.0, bFx.teamBoost * 0.35);
+  } else {
+    // AI teams carry realistic organic cohesion based on win percentage & playoff caliber
+    const gp = (team.w || 0) + (team.l || 0);
+    if (gp >= 8) {
+      const wp = team.w / gp;
+      const aiChemMod = wp >= 0.60 ? 2.6 : (wp >= 0.50 ? 1.5 : (wp <= 0.38 ? -1.6 : 0));
+      score += aiChemMod;
+    } else if (score >= 84) {
+      score += 1.5;
+    }
   }
-  return Math.min(94, Math.round(score * 10) / 10);
+  return Math.min(95, Math.max(66, Math.round(score * 10) / 10));
 }
 
 export function hasInfluence(state) {
@@ -259,12 +278,14 @@ function allocateMinutes(rot, totalMin, userMpg, isFiba) {
 
 /**
  * Splits a team's total points into 4 realistic positive quarters summing strictly to tot.
+ * Optional q4Bias nudges Q4 scoring upward when 4th-quarter clutch execution fires.
  */
-function splitQuarters(tot) {
+function splitQuarters(tot, q4Bias = 0) {
   const minQ = Math.max(4, Math.floor(tot * 0.14));
-  let q1 = Math.max(minQ, Math.round(tot * (0.22 + Math.random() * 0.06)));
-  let q2 = Math.max(minQ, Math.round(tot * (0.22 + Math.random() * 0.06)));
-  let q3 = Math.max(minQ, Math.round(tot * (0.22 + Math.random() * 0.06)));
+  const preTot = Math.max(minQ * 3, tot - Math.max(0, q4Bias));
+  let q1 = Math.max(minQ, Math.round(preTot * (0.22 + Math.random() * 0.06)));
+  let q2 = Math.max(minQ, Math.round(preTot * (0.22 + Math.random() * 0.06)));
+  let q3 = Math.max(minQ, Math.round(preTot * (0.22 + Math.random() * 0.06)));
   let q4 = tot - q1 - q2 - q3;
 
   // Guarantee q4 stays realistic and positive while keeping exact total sum
@@ -283,7 +304,7 @@ function randNormal() {
 
 /**
  * Generates a full 10-man detailed box score using a shared team possession/scoring budget
- * so win rates, team scores, and individual stats stay strictly realistic across all eras.
+ * with real Team Chemistry (FG%, assist conversion, turnovers, 4Q clutch) and Franchise Rivalry hooks.
  */
 export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {}) {
   const isFiba = !!meta.isFiba;
@@ -293,6 +314,8 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
   const userOvr = getPlayerOVR(state);
   const { mpg } = getPlayerRoleAndMinutes(state);
   const bFx = getAllBadgeEffects(state.player.attrs);
+  const chem = (!isFiba && !isAllStar) ? getChemistryProfile(state.chemistry) : null;
+  const rivalry = (!isFiba && !isAllStar) ? getActiveRivalry(state, teamA.id, teamB.id) : null;
 
   const simSide = (roster, isUserSide, teamStrength, oppStrength) => {
     let uMpg = mpg;
@@ -302,6 +325,11 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
     const rot = buildRotation(roster, isUserSide, uMpg, state.player, userOvr);
     const mins = allocateMinutes(rot, totalMin, uMpg, isFiba);
 
+    const sideChem = (isUserSide && chem) ? chem : null;
+    const fgChemMod = sideChem ? sideChem.fgBonus : 0;
+    const astChemMult = sideChem ? sideChem.astConvMult : 1.0;
+    const tovChemMod = sideChem ? sideChem.tovMod : 0;
+
     // Shared team scoring budget calibrated to realistic Regular Season, Playoff, All-Star & FIBA pace/parity
     const strDiff = Math.max(-10, Math.min(10, teamStrength - oppStrength));
     const targetTeamPts = isFiba
@@ -309,8 +337,8 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
       : (isAllStar
         ? Math.max(136, Math.min(196, Math.round(164 + strDiff * 0.45 + randNormal() * 14)))
         : (isPlayoff
-          ? Math.max(82, Math.min(134, Math.round(106 + strDiff * 0.36 + randNormal() * 16.0)))
-          : Math.max(86, Math.min(142, Math.round(113 + strDiff * 0.48 + randNormal() * 15.4)))));
+          ? Math.max(82, Math.min(134, Math.round(106 + strDiff * 0.27 + randNormal() * 16.5)))
+          : Math.max(86, Math.min(142, Math.round(113 + strDiff * 0.42 + randNormal() * 15.6)))));
 
     // Compute normalized offensive usage shares on one common OVR scale (prevents additive team score inflation)
     const a = state.player.attrs;
@@ -335,17 +363,17 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
       let tpProb, twoProb, threeShare, reb, ast, stl, blk, tov;
 
       if (p.isUser) {
-        const fgBase = Math.min(0.60, Math.max(0.40, 0.42 + (a.shooting * 0.45 + a.finishing * 0.55 - 66) * 0.0038 + bFx.fgPct * 0.70));
-        tpProb = Math.min(0.47, Math.max(0.26, 0.29 + (a.shooting - 66) * 0.0044 + bFx.fgPct * 0.38));
-        twoProb = Math.min(0.64, fgBase + 0.06);
+        const fgBase = Math.min(0.64, Math.max(0.36, 0.42 + (a.shooting * 0.45 + a.finishing * 0.55 - 66) * 0.0038 + bFx.fgPct * 0.70 + fgChemMod));
+        tpProb = Math.min(0.50, Math.max(0.22, 0.29 + (a.shooting - 66) * 0.0044 + bFx.fgPct * 0.38 + fgChemMod * 0.85));
+        twoProb = Math.min(0.69, Math.max(0.38, fgBase + 0.06));
         threeShare = a.shooting >= 84 ? 0.39 : (a.shooting >= 74 ? 0.27 : 0.11);
 
         const rawReb = isBig
           ? (((a.intDef - 60) * 0.20 + (a.athleticism - 60) * 0.09 + 2.4) * mFac + bFx.rpg * 0.62)
           : (((a.intDef - 55) * 0.09 + (a.athleticism - 60) * 0.08 + 1.6) * mFac + bFx.rpg * 0.52);
-        const rawAst = isGuard
+        const rawAst = (isGuard
           ? (((a.playmaking - 62) * 0.24 + 1.8) * mFac + bFx.apg * 0.68)
-          : (((a.playmaking - 62) * 0.14 + 0.9) * mFac + bFx.apg * 0.52);
+          : (((a.playmaking - 62) * 0.14 + 0.9) * mFac + bFx.apg * 0.52)) * astChemMult;
 
         reb = Math.max(0, Math.round(rawReb + randNormal() * (isBig ? 2.9 : 2.1)));
         ast = Math.max(0, Math.round(rawAst + randNormal() * (isGuard ? 2.7 : 1.8)));
@@ -353,13 +381,14 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
         blk = Math.max(0, Math.round(((a.intDef - 65) * (isBig ? 0.068 : 0.02) * mFac + bFx.bpg * 0.75) + (Math.random() * 1.3 - 0.55)));
       } else {
         const ovrDelta = Math.max(2, p.ovr - 64);
-        const fgBase = Math.min(0.56, 0.42 + (p.ovr - 70) * 0.0035);
-        tpProb = Math.min(0.44, 0.32 + (p.ovr - 72) * 0.003);
-        twoProb = Math.min(0.62, fgBase + 0.05);
+        const fgBase = Math.min(0.60, Math.max(0.36, 0.42 + (p.ovr - 70) * 0.0035 + fgChemMod));
+        tpProb = Math.min(0.47, Math.max(0.24, 0.32 + (p.ovr - 72) * 0.003 + fgChemMod * 0.85));
+        twoProb = Math.min(0.66, Math.max(0.38, fgBase + 0.05));
         threeShare = isBig ? 0.15 : 0.34;
+        const tmAstScale = 1 + (astChemMult - 1) * 0.5;
 
         reb = Math.max(0, Math.round((ovrDelta * (isBig ? 0.31 : 0.15) * mFac) + randNormal() * 2.4));
-        ast = Math.max(0, Math.round((ovrDelta * (isGuard ? 0.25 : 0.11) * mFac) + randNormal() * 2.2));
+        ast = Math.max(0, Math.round((ovrDelta * (isGuard ? 0.25 : 0.11) * mFac * tmAstScale) + randNormal() * 2.2));
         stl = Math.max(0, Math.round((0.45 + (p.ovr - 72) * 0.028) * mFac + (Math.random() * 1.2 - 0.5)));
         blk = Math.max(0, Math.round(((isBig ? 0.95 : 0.22) + (p.ovr - 75) * 0.026) * mFac + (Math.random() * 1.0 - 0.45)));
       }
@@ -385,9 +414,9 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
       const pts = tpm * 3 + twoM * 2 + ftm;
 
       if (p.isUser) {
-        tov = Math.max(0, Math.round((1.1 + fga * 0.07 + ast * 0.17 - (a.playmaking - 68) * 0.025 + bFx.tov) + (Math.random() * 1.2 - 0.6)));
+        tov = Math.max(0, Math.round((1.1 + fga * 0.07 + ast * 0.17 - (a.playmaking - 68) * 0.025 + bFx.tov + tovChemMod) + (Math.random() * 1.2 - 0.6)));
       } else {
-        tov = Math.max(0, Math.round((0.7 + ast * 0.19 + fga * 0.055) + (Math.random() * 1.1 - 0.55)));
+        tov = Math.max(0, Math.round((0.7 + ast * 0.19 + fga * 0.055 + tovChemMod * 0.55) + (Math.random() * 1.1 - 0.55)));
       }
 
       return {
@@ -411,14 +440,60 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
   const sideA = simSide(teamA.roster, userSide === 'A', rA, rB);
   const sideB = simSide(teamB.roster, userSide === 'B', rB, rA);
 
+  // 4th-quarter Chemistry Clutch Modifier in close games (<= 8 pts) or Playoff/Play-In games
+  let q4BonusA = 0;
+  let q4BonusB = 0;
+  const creditClutchBucket = (sideObj, preferUser = false) => {
+    const target = (preferUser && sideObj.lines.find((l) => l.isUser)) || sideObj.lines[0];
+    if (!target) return;
+    target.pts += 2;
+    target.fgm += 1;
+    target.fga += 1;
+    sideObj.totalPts += 2;
+  };
+
+  if (userSide && chem && !isFiba && !isAllStar) {
+    const scoreGap = Math.abs(sideA.totalPts - sideB.totalPts);
+    const isCrunchTime = scoreGap <= (isPlayoff || meta.isPlayIn ? 8 : 6);
+    if (isCrunchTime && chem.clutchMod !== 0) {
+      const userObj = userSide === 'A' ? sideA : sideB;
+      const oppObj = userSide === 'A' ? sideB : sideA;
+      if (chem.clutchMod > 0) {
+        if (Math.random() < Math.min(0.62, chem.clutchMod * 0.24)) {
+          creditClutchBucket(userObj, Math.random() < 0.55);
+          if (userSide === 'A') q4BonusA += 2;
+          else q4BonusB += 2;
+        }
+        if (chem.clutchMod >= 2.0 && scoreGap <= 4 && Math.random() < 0.24) {
+          creditClutchBucket(userObj, false);
+          if (userSide === 'A') q4BonusA += 2;
+          else q4BonusB += 2;
+        }
+      } else {
+        if (Math.random() < Math.min(0.62, Math.abs(chem.clutchMod) * 0.26)) {
+          creditClutchBucket(oppObj, false);
+          if (userSide === 'A') q4BonusB += 2;
+          else q4BonusA += 2;
+        }
+        if (chem.clutchMod <= -2.0 && scoreGap <= 4 && Math.random() < 0.24) {
+          creditClutchBucket(oppObj, false);
+          if (userSide === 'A') q4BonusB += 2;
+          else q4BonusA += 2;
+        }
+      }
+    }
+  }
+
   // Break ties cleanly while maintaining exact fgm/fga/pts accounting
   if (sideA.totalPts === sideB.totalPts) {
-    const boostA = Math.random() < (0.5 + (rA - rB) * 0.02);
+    const clutchEdgeA = (chem && userSide)
+      ? (userSide === 'A' ? chem.clutchMod : -chem.clutchMod) * 0.04
+      : 0;
+    const boostA = Math.random() < Math.min(0.85, Math.max(0.15, 0.5 + (rA - rB) * 0.02 + clutchEdgeA));
     const pick = boostA ? sideA : sideB;
-    pick.lines[0].pts += 2;
-    pick.lines[0].fgm += 1;
-    pick.lines[0].fga += 1;
-    pick.totalPts += 2;
+    creditClutchBucket(pick, false);
+    if (boostA) q4BonusA += 2;
+    else q4BonusB += 2;
   }
 
   return {
@@ -429,19 +504,23 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
     isPlayIn: !!meta.isPlayIn,
     isAllStar,
     isFiba,
+    isRivalry: !!rivalry,
+    rivalryLevel: rivalry ? rivalry.levelName : null,
+    rivalryIntensity: rivalry ? rivalry.intensity : 0,
+    ticketDemandBoost: rivalry ? (rivalry.ticketDemandBoost || RIVALRY_DEMAND_BOOST) : 0,
     userSide: userSide || null,
     a: {
       id: teamA.id,
       name: teamA.fullName || `${teamA.city} ${teamA.name}`,
       score: sideA.totalPts,
-      q: splitQuarters(sideA.totalPts),
+      q: splitQuarters(sideA.totalPts, q4BonusA),
       lines: sideA.lines
     },
     b: {
       id: teamB.id,
       name: teamB.fullName || `${teamB.city} ${teamB.name}`,
       score: sideB.totalPts,
-      q: splitQuarters(sideB.totalPts),
+      q: splitQuarters(sideB.totalPts, q4BonusB),
       lines: sideB.lines
     }
   };
@@ -738,6 +817,9 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
     state.cash += Math.floor(getNetPayPerGame(state) * mult);
   }
 
+  const isRivalry = isOfficialNba && (!!box.isRivalry || !!getActiveRivalry(state, mySide.id, oppSide.id));
+  const rivFanMult = isRivalry ? RIVALRY_FANS_MULT : 1.0;
+
   const sponsorFans = getActiveSponsorFansPerGame(state);
   const editorialLv = Math.min(MAX_BRAND_LEVEL, state.brand.editorial || 1);
   const perfFans = Math.floor(
@@ -745,7 +827,7 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
     (state.brand.unlocked ? (1 + (editorialLv - 1) * 0.16) : 1)
   );
   const extraFans = box.isFiba ? 1100 : (box.isAllStar ? 3000 : sponsorFans);
-  state.fans += Math.floor((perfFans + extraFans) * mult);
+  state.fans += Math.floor((perfFans + extraFans) * mult * rivFanMult);
 
   const analyticsLv = Math.min(MAX_STAFF_LEVEL, state.staff.analytics || 1);
   const medicalLv = Math.min(MAX_STAFF_LEVEL, state.staff.medical || 1);
@@ -760,7 +842,13 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
     if (state.duoWorkoutCooldown > 0) {
       state.duoWorkoutCooldown = Math.max(0, state.duoWorkoutCooldown - 1);
     }
-    state.chemistry = Math.min(100, Math.max(40, state.chemistry + (won ? 0.32 : -0.35)));
+    recordRivalryGameResult(
+      state,
+      won ? mySide.id : oppSide.id,
+      won ? oppSide.id : mySide.id,
+      box.isPlayoff || box.isPlayIn
+    );
+    applyPostGameChemistry(state, won, uLine, oppSide.id, isRivalry);
     if (uLine.pts >= 45 && addNews) {
       addNews(`${p.name} erupted for ${uLine.pts} PTS vs ${oppSide.id}!`);
     }

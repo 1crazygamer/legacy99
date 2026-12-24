@@ -22,6 +22,7 @@ legacy99/
     │   ├── fiba.js            # 12 FIBA national teams, event calendar & national roster builder
     │   └── nbaRosters.js      # 30-team NBA seed (390 real 2026-27 players), 2K POT/salary curves, 3-yr draft picks
     ├── engine/
+    │   ├── chemistryRivalry.js # 5-tier Team Chemistry engine (OVR/FG%/APG/TOV/4Q clutch/Duo) & Organic Franchise Rivalries
     │   ├── simEngine.js       # Rotation builder, possession-budget detailed box scores, fast AI-vs-AI sim
     │   ├── seasonFlow.js      # Regular season, All-Star Weekend, Play-In, Playoffs, FIBA, Draft & Cap/Apron offseason
     │   ├── tradeEngine.js     # Player & draft pick valuation, Cap/Apron trades, Duo Workout (10-game cooldown)
@@ -29,11 +30,11 @@ legacy99/
     └── ui/
         ├── icons.js           # SF-Symbol SVG icon kit, 30-team OLED glow palette & 2K27 shield-crest generator
         ├── creator.js         # Prospect Creator with position-locked archetypes & 2K27 color-coded bars
-        ├── careerView.js      # Career tab: Regular, All-Star, Play-In, Playoffs, FIBA, Draft/FA, 2K27 Bars, Shields, Logs
-        ├── leagueView.js      # League tab: Standings/Brackets, Cap-Aware Roster, Rotation/Tactics, MVP Race, Front Office
-        ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/history
+        ├── careerView.js      # Career tab: Regular, All-Star, Play-In, Playoffs, FIBA, Draft/FA, Chemistry pill, Rivalry badges
+        ├── leagueView.js      # League tab: Standings/Brackets, Rivalries H2H, Cap-Aware Roster, Rotation/Tactics, Front Office
+        ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/rivalries/history
         ├── navDrawer.js       # Data-driven floating Liquid Glass menu drawer, breadcrumb pill & System views
-        └── modals.js          # iOS bottom sheets: Box Score, Team Inspector, 2K27 Badge Detail, Export/Import
+        └── modals.js          # iOS bottom sheets: Chemistry Breakdown, Box Score, Team Inspector, 2K27 Badge Detail, Export/Import
 ```
 
 ## 2. Core Engineering Invariants

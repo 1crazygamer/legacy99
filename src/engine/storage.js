@@ -1,6 +1,7 @@
 import { NBA_SEED, calcPot, createTeamPicks, estimateSalary, hydrateSeedPlayer } from '../data/nbaRosters.js';
 import { SPONSORS, MAX_ACTIVE_SPONSORS, MAX_BRAND_LEVEL, MAX_STAFF_LEVEL } from '../data/badges.js';
 import { spawnSponsorOffer } from './simEngine.js';
+import { ensureChemistryRivalryState, ensureNextOpponent } from './chemistryRivalry.js';
 
 export const SAVE_KEY = 'legacy99_v4_save';
 export const LEGACY_V3_KEY = 'legacy99_v3_save';
@@ -62,6 +63,10 @@ export function migrateState(raw) {
   if (!Array.isArray(s.sponsors)) s.sponsors = [];
   if (!Array.isArray(s.history)) s.history = [];
   if (!Array.isArray(s.news)) s.news = [];
+
+  // Safely default v4.6 Chemistry Engine & Franchise Rivalries fields
+  ensureChemistryRivalryState(s);
+  ensureNextOpponent(s);
 
   // Clamp staff & brand infrastructure to realistic max levels (prevents legacy infinite-farm saves)
   s.staff = {

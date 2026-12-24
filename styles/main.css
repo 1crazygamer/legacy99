@@ -2178,3 +2178,287 @@ textarea:focus-visible {
   from { opacity: 0; transform: translateY(-8px) scale(0.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* ================================================================
+   v4.6 TEAM CHEMISTRY PILLS & BREAKDOWN SHEET
+   ================================================================ */
+
+.hero-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.hero-meta-compact {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.hero-meta-compact b { color: #FFFFFF; font-weight: 750; }
+
+.chem-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(var(--chem-rgb, 161, 161, 170), 0.14);
+  border: 0.5px solid rgba(var(--chem-rgb, 161, 161, 170), 0.34);
+  color: var(--chem-hex, #E4E4E7);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.chem-pill:active {
+  transform: scale(0.95);
+  background: rgba(var(--chem-rgb, 161, 161, 170), 0.24);
+}
+.chem-pill.compact {
+  padding: 4px 9px;
+  font-size: 10.5px;
+}
+
+.chem-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chem-hex, #A1A1AA);
+  box-shadow: 0 0 8px rgba(var(--chem-rgb, 161, 161, 170), 0.85);
+  flex-shrink: 0;
+}
+
+.chem-metric-btn {
+  border-radius: 12px;
+  padding: 4px 2px;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+.chem-metric-btn:active {
+  transform: scale(0.95);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.crisis-card {
+  background: linear-gradient(155deg, rgba(255, 59, 48, 0.14), rgba(28, 28, 30, 0.96) 58%);
+  box-shadow: inset 0 1px 0 rgba(255, 59, 48, 0.32);
+}
+
+.chem-sheet-hero {
+  background: rgba(255, 255, 255, 0.045);
+  border-radius: 20px;
+  padding: 14px;
+  margin-bottom: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.chem-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.chem-big-val {
+  font-family: var(--font-rounded);
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.chem-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(var(--chem-rgb, 161, 161, 170), 0.18);
+  border: 0.5px solid rgba(var(--chem-rgb, 161, 161, 170), 0.42);
+  color: var(--chem-hex, #FFFFFF);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+}
+
+.chem-meter-wrap {
+  margin-top: 4px;
+}
+
+.chem-meter-track {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: visible;
+}
+
+.chem-meter-seg {
+  height: 100%;
+  opacity: 0.32;
+  border-radius: 999px;
+}
+.chem-meter-seg.active {
+  opacity: 0.95;
+}
+
+.chem-meter-pin {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2.5px solid #1C1C1E;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+}
+
+.chem-meter-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 7px;
+  font-size: 9.5px;
+  font-weight: 750;
+  color: var(--muted);
+}
+
+.chem-effects-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.chem-fx-cell {
+  background: rgba(255, 255, 255, 0.045);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chem-fx-val {
+  font-family: var(--font-rounded);
+  font-size: 16px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+}
+
+.chem-risk-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  margin-top: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.chem-driver-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+/* ================================================================
+   v4.6 ORGANIC FRANCHISE RIVALRIES (CORAL-RED BADGES & H2H CARDS)
+   ================================================================ */
+
+.rivalry-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 45, 85, 0.18);
+  border: 0.5px solid rgba(255, 45, 85, 0.45);
+  color: #FF2D55;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 0 12px rgba(255, 45, 85, 0.22);
+}
+.rivalry-badge.sm {
+  padding: 2.5px 7px;
+  font-size: 9.5px;
+}
+.rivalry-badge.xs {
+  padding: 2px 5.5px;
+  font-size: 8.5px;
+  gap: 2.5px;
+}
+
+.next-matchup-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  margin-bottom: 6px;
+}
+.next-matchup-strip.rivalry {
+  background: linear-gradient(90deg, rgba(255, 45, 85, 0.14), rgba(255, 45, 85, 0.04));
+  box-shadow: inset 0 0 0 0.5px rgba(255, 45, 85, 0.34);
+}
+
+.rivalry-box-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: rgba(255, 45, 85, 0.11);
+  border: 0.5px solid rgba(255, 45, 85, 0.28);
+  margin-bottom: 10px;
+}
+
+.rivalry-card-row {
+  background: rgba(255, 255, 255, 0.045);
+  border-radius: 16px;
+  padding: 11px 12px;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+.rivalry-card-row:active {
+  transform: scale(0.985);
+  background: rgba(255, 255, 255, 0.085);
+}
+
+.rivalry-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.rivalry-h2h-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--hairline-soft);
+  font-size: 11px;
+  color: var(--muted);
+}
+

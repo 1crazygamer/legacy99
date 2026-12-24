@@ -1,5 +1,5 @@
 import { SALARY_CAP, LUXURY_TAX, SECOND_APRON, cloneFullLeague, makeBenchPlayer, estimateSalary, makeDraftPick } from '../data/nbaRosters.js';
-import { DILEMMAS, fmt } from '../data/badges.js';
+import { DILEMMAS, LOCKER_ROOM_DILEMMAS, fmt } from '../data/badges.js';
 import { COUNTRIES, getCountry, getFibaEventName, buildNationalTeam } from '../data/fiba.js';
 import {
   getPlayerOVR,
@@ -15,6 +15,12 @@ import {
   advanceBrandPerGame,
   spawnSponsorOffer
 } from './simEngine.js';
+import {
+  applyOffseasonCoreChemistry,
+  registerPlayoffSeriesForRivalry,
+  ensureNextOpponent,
+  pickNextOpponentId
+} from './chemistryRivalry.js';
 
 export const ALL_STAR_GAME_DAY = 45;
 
@@ -54,6 +60,11 @@ export function createInitialState(cfg) {
     fans: 4500,
     tp: 140,
     chemistry: 72,
+    chemDrivers: [],
+    teamStreak: 0,
+    coreRosterIds: team.roster.slice(0, 8).map((p) => p.id),
+    rivalries: {},
+    nextOpponentId: null,
     league,
     gameLogs: [],
     pendingDilemma: null,
@@ -80,7 +91,8 @@ export function createInitialState(cfg) {
     lastActive: Date.now()
   };
 
-  // Seed 1 momentary rookie pitch so the Deals inbox is alive from Day 1
+  // Seed upcoming opponent & 1 momentary rookie endorsement pitch
+  ensureNextOpponent(initialState);
   spawnSponsorOffer(initialState, 'Rookie Draft Buzz');
   return initialState;
 }
@@ -143,39 +155,65 @@ export function getAllMVPCandidates(state) {
 
 export function simOneLeagueDay(state, hooks) {
   state.gameDay++;
-  const shuffled = [...state.league].sort(() => Math.random() - 0.5);
+  const myTeam = getMyTeam(state);
+  const nextOppId = ensureNextOpponent(state);
+  const oppTeam = state.league.find((t) => t.id === nextOppId && t.id !== myTeam.id)
+    || state.league.find((t) => t.id !== myTeam.id);
 
-  for (let i = 0; i < shuffled.length; i += 2) {
-    const tA = shuffled[i];
-    const tB = shuffled[i + 1];
-    const isUserGame = tA.id === state.player.teamId || tB.id === state.player.teamId;
+  // Build day matchups: User team vs scheduled upcoming opponent + remaining 28 teams paired randomly
+  const others = state.league
+    .filter((t) => t.id !== myTeam.id && t.id !== oppTeam.id)
+    .sort(() => Math.random() - 0.5);
 
-    if (isUserGame) {
-      const uSide = tA.id === state.player.teamId ? 'A' : 'B';
-      const box = simulateDetailedBoxScore(state, tA, tB, uSide, {
-        label: `Game ${state.gameDay}`,
-        type: 'nba'
-      });
-      if (box.a.score > box.b.score) { tA.w++; tB.l++; }
-      else { tB.w++; tA.l++; }
-      applyBoxToSeasonStats(tA, box.a.lines, true);
-      applyBoxToSeasonStats(tB, box.b.lines, true);
-      recordUserFromBox(state, box, hooks.addNews, hooks.toast);
-    } else {
-      const aWins = fastSimAIGame(state, tA, tB);
-      if (aWins) { tA.w++; tB.l++; }
-      else { tB.w++; tA.l++; }
-      fastSimAIStats(tA);
-      fastSimAIStats(tB);
-    }
+  const userHome = Math.random() < 0.5;
+  const tUserA = userHome ? myTeam : oppTeam;
+  const tUserB = userHome ? oppTeam : myTeam;
+  const uSide = userHome ? 'A' : 'B';
+
+  const box = simulateDetailedBoxScore(state, tUserA, tUserB, uSide, {
+    label: `Game ${state.gameDay}`,
+    type: 'nba',
+    homeSide: 'A'
+  });
+  if (box.a.score > box.b.score) { tUserA.w++; tUserB.l++; }
+  else { tUserB.w++; tUserA.l++; }
+  applyBoxToSeasonStats(tUserA, box.a.lines, true);
+  applyBoxToSeasonStats(tUserB, box.b.lines, true);
+  recordUserFromBox(state, box, hooks.addNews, hooks.toast);
+
+  // Schedule next opponent for matchup preview (with rivalry frequency weighting)
+  state.nextOpponentId = pickNextOpponentId(state, oppTeam.id);
+
+  for (let i = 0; i < others.length; i += 2) {
+    const tA = others[i];
+    const tB = others[i + 1];
+    if (!tA || !tB) continue;
+    const aWins = fastSimAIGame(state, tA, tB);
+    if (aWins) { tA.w++; tB.l++; }
+    else { tB.w++; tA.l++; }
+    fastSimAIStats(tA);
+    fastSimAIStats(tB);
   }
 
   advanceBrandPerGame(state, hooks.toast);
 
+  // Low Team Chemistry (<60 Fractured / <40 Toxic) accelerates Locker Room Crisis dilemma triggers
   state.gamesSinceDilemma++;
-  if (!state.pendingDilemma && state.gamesSinceDilemma >= 18 && state.gameDay < 80 && state.gameDay !== ALL_STAR_GAME_DAY) {
+  const dilemmaCadence = state.chemistry < 40 ? 10 : (state.chemistry < 60 ? 13 : 18);
+  if (!state.pendingDilemma && state.gamesSinceDilemma >= dilemmaCadence && state.gameDay < 80 && state.gameDay !== ALL_STAR_GAME_DAY) {
     state.gamesSinceDilemma = 0;
-    state.pendingDilemma = { idx: Math.floor(Math.random() * DILEMMAS.length) };
+    const crisisChance = state.chemistry < 40 ? 0.85 : (state.chemistry < 60 ? 0.65 : 0);
+    if (crisisChance > 0 && Math.random() < crisisChance) {
+      state.pendingDilemma = {
+        pool: 'locker',
+        idx: Math.floor(Math.random() * LOCKER_ROOM_DILEMMAS.length)
+      };
+    } else {
+      state.pendingDilemma = {
+        pool: 'general',
+        idx: Math.floor(Math.random() * DILEMMAS.length)
+      };
+    }
   }
 }
 
@@ -608,6 +646,10 @@ export function simPlayoffStep(state, mode, hooks) {
 
         recordUserFromBox(state, box, hooks.addNews, hooks.toast);
         advanceBrandPerGame(state, hooks.toast);
+
+        if (ser.wa >= 4 || ser.wb >= 4) {
+          registerPlayoffSeriesForRivalry(state, ser, state.playoffs.round, hooks);
+        }
       } else {
         const homeEdge = homeSide === 'A' ? 0.035 : -0.035;
         const probA = Math.min(0.80, Math.max(0.20, 0.5 + (getTeamOVR(state, tA) - getTeamOVR(state, tB)) * 0.030 + homeEdge));
@@ -971,6 +1013,7 @@ export function acceptContractOffer(state, idx, hooks) {
   const off = state.offseason && state.offseason.offers[idx];
   if (!off) return false;
 
+  const prevTeamId = state.player.teamId;
   state.player.teamId = off.teamId;
   state.player.contract = {
     annual: off.annual,
@@ -978,6 +1021,7 @@ export function acceptContractOffer(state, idx, hooks) {
     role: off.annual >= 45000000 ? 'Supermax' : (off.annual >= 30000000 ? 'Max Deal' : 'Starter Deal')
   };
   state.offseason.signed = true;
+  state.offseason.switchedTeams = prevTeamId !== off.teamId;
   hooks.addNews(`${state.player.name} signed ${off.years}yr/$${fmt(off.annual)} with ${off.teamName}.`);
   hooks.toast(`Signed with ${off.teamName}!`);
   return true;
@@ -1198,6 +1242,8 @@ export function startNextSeason(state, hooks) {
   // Enforce Salary Cap & Second Apron Free Agency movement across all 30 teams
   enforceLeagueSalaryCap(state, hooks, usedNames);
 
+  const switchedTeams = !!(state.offseason && state.offseason.switchedTeams);
+
   state.seasonYear++;
   state.seasonNum++;
   state.phase = 'regular';
@@ -1211,6 +1257,9 @@ export function startNextSeason(state, hooks) {
   state.duoWorkoutCooldown = 0;
   state.pendingDilemma = null;
   state.player.seasonStats = { gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, tov: 0 };
+
+  applyOffseasonCoreChemistry(state, switchedTeams);
+  state.nextOpponentId = pickNextOpponentId(state);
 
   if (state.brand) {
     state.brand.dropsThisSeason = 0;

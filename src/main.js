@@ -3,7 +3,7 @@ import {
   BADGES,
   TIER_NAMES,
   BRAND_DROPS,
-  DILEMMAS,
+  resolveDilemmaByRef,
   MAX_DROPS_PER_SEASON,
   MAX_BRAND_LEVEL,
   MAX_STAFF_LEVEL,
@@ -73,6 +73,7 @@ import {
 } from './ui/navDrawer.js';
 import {
   closeModal,
+  openChemistryModal,
   openBadgeDetailModal,
   openBoxScoreModal,
   openTeamInspectorModal,
@@ -80,7 +81,7 @@ import {
   openImportModal,
   openNewCareerModal,
   openOfflineEarningsModal
-} from './ui/modals.js';
+} from './ui/modals.js?v=46';
 import { getTeamTheme } from './ui/icons.js';
 
 let state = null;
@@ -348,6 +349,9 @@ function handleAction(btn) {
   if (btn.dataset.fromDrawer === 'true') {
     closeNavDrawer();
   }
+  if (btn.dataset.closeModal === 'true') {
+    closeModal();
+  }
 
   if (action === 'close-modal') {
     closeModal();
@@ -491,8 +495,10 @@ function handleAction(btn) {
 
     case 'resolve-dilemma': {
       if (!state.pendingDilemma) return;
-      const d = DILEMMAS[state.pendingDilemma.idx];
-      (btn.dataset.choice === 'a' ? d.a : d.b).run(state, toast);
+      const d = resolveDilemmaByRef(state.pendingDilemma);
+      if (d) {
+        (btn.dataset.choice === 'a' ? d.a : d.b).run(state, toast);
+      }
       state.pendingDilemma = null;
       commitAndRender();
       break;
@@ -624,6 +630,10 @@ function handleAction(btn) {
       }
       break;
     }
+
+    case 'open-chemistry':
+      openChemistryModal(state);
+      break;
 
     case 'open-badge':
       openBadgeDetailModal(state, btn.dataset.badgeId);

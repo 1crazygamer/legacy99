@@ -2,7 +2,7 @@ import {
   ATTR_META,
   BADGES,
   TIER_NAMES,
-  DILEMMAS,
+  resolveDilemmaByRef,
   getBadgeTier,
   getAllBadgeEffects,
   fmt,
@@ -17,6 +17,11 @@ import {
   getNetPayPerGame,
   getAttrCost
 } from '../engine/simEngine.js';
+import {
+  getChemistryProfile,
+  getActiveRivalry,
+  ensureNextOpponent
+} from '../engine/chemistryRivalry.js';
 import { ALL_STAR_GAME_DAY, getConfStandings } from '../engine/seasonFlow.js';
 import { previewDuoWorkout } from '../engine/tradeEngine.js';
 import {
@@ -44,10 +49,14 @@ function renderLastGameStrip(box) {
   const ul = myS.lines.find((x) => x.isUser);
   const won = myS.score > opS.score;
   const lineTxt = ul ? `${ul.pts} PTS • ${ul.reb} REB • ${ul.ast} AST` : '';
+  const rivTag = box.isRivalry
+    ? `<span class="rivalry-badge sm">${icon('fire', 10)} RIVALRY</span>`
+    : '';
 
   return `
     <button type="button" class="last-game" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
       <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score} ${escapeHtml(opS.id)}</span>
+      ${rivTag}
       <span style="color:var(--text-2);font-size:11.5px;font-weight:600;flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${lineTxt}</span>
       <span style="color:var(--muted);display:inline-flex;align-items:center">${icon('chevronRight', 15)}</span>
     </button>`;
@@ -136,16 +145,17 @@ function renderAllStarView(state, ui) {
     </div>`;
 }
 
-function renderPlayInMatchRow(match, tag, myTeamId) {
+function renderPlayInMatchRow(match, tag, myTeamId, state) {
   if (!match) return '';
   const isMine = match.a === myTeamId || match.b === myTeamId;
+  const isRiv = isMine && !!getActiveRivalry(state, match.a, match.b);
   const done = !!match.winner;
   const scoreHtml = done
     ? `<span style="font-family:var(--font-rounded);font-weight:850;color:var(--lime)">${match.scoreA} – ${match.scoreB}</span>`
     : `<span style="font-size:11px;color:var(--muted)">vs</span>`;
   const boxBtn = match.boxId
     ? `<button type="button" class="pill sm blue" data-action="open-box" data-box-id="${escapeHtml(match.boxId)}">BOX</button>`
-    : `<span class="pill sm">${tag}</span>`;
+    : (isRiv ? `<span class="rivalry-badge sm">${icon('fire', 10)} RIVALRY</span>` : `<span class="pill sm">${tag}</span>`);
 
   return `
     <div class="series-box ${isMine ? 'mine' : ''}">
@@ -195,9 +205,9 @@ function renderPlayInView(state, lastBox) {
             <div>
               <div style="font-size:10px;font-weight:800;color:var(--muted);letter-spacing:0.08em;text-transform:uppercase;margin-bottom:6px">${conf}ern Conference ${c.seed7 ? `• #7: ${c.seed7}` : ''}</div>
               <div class="item-list" style="gap:6px">
-                ${renderPlayInMatchRow(c.g78, '7v8', mt.id)}
-                ${renderPlayInMatchRow(c.g910, '9v10', mt.id)}
-                ${c.g8Seed ? renderPlayInMatchRow(c.g8Seed, '#8 SEED', mt.id) : ''}
+                ${renderPlayInMatchRow(c.g78, '7v8', mt.id, state)}
+                ${renderPlayInMatchRow(c.g910, '9v10', mt.id, state)}
+                ${c.g8Seed ? renderPlayInMatchRow(c.g8Seed, '#8 SEED', mt.id, state) : ''}
               </div>
             </div>`;
         }).join('')}
@@ -508,6 +518,7 @@ export function renderBoxLogsCard(state) {
         ? `<div style="font-size:12.5px;color:var(--muted)">Sim games to record full 10-man box scores.</div>`
         : `<div class="item-list">${state.gameLogs.map((box) => {
             const typeBadge = getBoxTypeBadge(box.type);
+            const rivBadge = box.isRivalry ? `<span class="rivalry-badge sm">${icon('fire', 10)} RIVALRY</span>` : '';
             if (!box.userSide) {
               return `
                 <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
@@ -523,7 +534,7 @@ export function renderBoxLogsCard(state) {
             return `
               <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
                 <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score}</span>
-                <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)} vs <b>${escapeHtml(opS.id)}</b></span></span>
+                <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge}${rivBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)} vs <b>${escapeHtml(opS.id)}</b></span></span>
                 <span style="font-family:var(--font-rounded);color:var(--lime);font-size:11.5px;font-weight:800;flex-shrink:0">${ul ? `${ul.pts}P/${ul.reb}R/${ul.ast}A` : 'BOX'}</span>
               </button>`;
           }).join('')}</div>`}
@@ -552,27 +563,38 @@ export function renderCareerView(state, ui) {
   const { mpg } = getPlayerRoleAndMinutes(state);
   const seed = getConfStandings(state, mt.conf).findIndex((t) => t.id === mt.id) + 1;
   const lastBox = state.gameLogs[0] || null;
+  const chem = getChemistryProfile(state.chemistry);
 
-  // Career Decision Card
+  // Career Decision Card (General + Low-Chemistry Locker Room Crisis)
   let dilemmaHTML = '';
   if (state.pendingDilemma) {
-    const d = DILEMMAS[state.pendingDilemma.idx];
-    dilemmaHTML = `
-      <div class="card dilemma-card">
-        <div class="decision-tag">${icon('bolt', 13)} ${escapeHtml(d.tag)}</div>
-        <div class="decision-text">${escapeHtml(d.text)}</div>
-        <div class="decision-actions">
-          <button type="button" class="dec-btn" data-action="resolve-dilemma" data-choice="a">
-            <span class="dec-btn-title">${escapeHtml(d.a.label)}</span>
-            <span class="dec-btn-fx">${escapeHtml(d.a.fx)}</span>
-          </button>
-          <button type="button" class="dec-btn" data-action="resolve-dilemma" data-choice="b">
-            <span class="dec-btn-title">${escapeHtml(d.b.label)}</span>
-            <span class="dec-btn-fx">${escapeHtml(d.b.fx)}</span>
-          </button>
-        </div>
-      </div>`;
+    const d = resolveDilemmaByRef(state.pendingDilemma);
+    if (d) {
+      const isCrisis = state.pendingDilemma.pool === 'locker';
+      dilemmaHTML = `
+        <div class="card dilemma-card ${isCrisis ? 'crisis-card' : ''}">
+          <div class="decision-tag" style="${isCrisis ? 'color:var(--red)' : ''}">${icon(isCrisis ? 'alert' : 'bolt', 13)} ${escapeHtml(d.tag)}</div>
+          <div class="decision-text">${escapeHtml(d.text)}</div>
+          <div class="decision-actions">
+            <button type="button" class="dec-btn" data-action="resolve-dilemma" data-choice="a">
+              <span class="dec-btn-title">${escapeHtml(d.a.label)}</span>
+              <span class="dec-btn-fx">${escapeHtml(d.a.fx)}</span>
+            </button>
+            <button type="button" class="dec-btn" data-action="resolve-dilemma" data-choice="b">
+              <span class="dec-btn-title">${escapeHtml(d.b.label)}</span>
+              <span class="dec-btn-fx">${escapeHtml(d.b.fx)}</span>
+            </button>
+          </div>
+        </div>`;
+    }
   }
+
+  const chemPillHtml = `
+    <button type="button" class="chem-pill" id="btn-open-chem" data-action="open-chemistry" style="--chem-hex:${chem.hex};--chem-rgb:${chem.rgb}">
+      <span class="chem-dot"></span>
+      <span>Chem ${chem.rounded}% • ${chem.name}</span>
+      ${icon('chevronRight', 12)}
+    </button>`;
 
   // Primary Phase Card
   let simPanel = '';
@@ -587,6 +609,10 @@ export function renderCareerView(state, ui) {
     const milestoneTxt = !state.allStarDone && state.gameDay < ALL_STAR_GAME_DAY
       ? `All-Star in ${ALL_STAR_GAME_DAY - state.gameDay}G`
       : `${82 - state.gameDay}G to Play-In`;
+
+    const nextOppId = ensureNextOpponent(state);
+    const nextOpp = state.league.find((t) => t.id === nextOppId);
+    const nextRiv = nextOpp ? getActiveRivalry(state, mt.id, nextOpp.id) : null;
 
     // Quick Duo Workout summary card
     const duoPartnerId = mt.roster.some((r) => r.id === ui.duoPartnerId) ? ui.duoPartnerId : (mt.roster[0]?.id || '');
@@ -612,14 +638,23 @@ export function renderCareerView(state, ui) {
           <span class="pill sm ${seedTone}" id="career-seed-pill">#${seed} ${mt.conf} (${mt.w}-${mt.l})</span>
         </div>
         <h2 class="hero-title">${escapeHtml(mt.city)} ${escapeHtml(mt.name)}</h2>
-        <div class="hero-meta-line">
-          <span>Team <b>${Math.round(getTeamOVR(state, mt))}</b> • Chem <b>${Math.round(state.chemistry)}%</b></span>
-          <span><b style="color:var(--team-primary)">${mpg} MPG</b> • FG <b>${fgPct}%</b> • ${milestoneTxt}</span>
+        <div class="hero-status-bar">
+          ${chemPillHtml}
+          <span class="hero-meta-compact">Team <b>${Math.round(getTeamOVR(state, mt))}</b> • <b style="color:var(--team-primary)">${mpg} MPG</b> • FG <b>${fgPct}%</b></span>
         </div>
+        ${nextOpp ? `
+          <div class="next-matchup-strip ${nextRiv ? 'rivalry' : ''}" id="next-matchup-strip">
+            <span style="font-size:11.5px;color:var(--text-2);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              Next: <b style="color:#FFFFFF">vs ${escapeHtml(nextOpp.city)} ${escapeHtml(nextOpp.name)}</b> <span style="color:var(--muted)">(${nextOpp.w}-${nextOpp.l})</span>
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">
+              ${nextRiv ? `<span class="rivalry-badge sm">${icon('fire', 10)} RIVALRY${nextRiv.levelName ? ` • ${escapeHtml(nextRiv.levelName.toUpperCase())}` : ''}</span>` : `<span style="font-size:10.5px;color:var(--muted);font-weight:650">${milestoneTxt}</span>`}
+            </span>
+          </div>` : ''}
         <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
 
         <button type="button" class="hero-sim-cta" id="btn-sim-1" data-action="sim-games" data-count="1">
-          ${icon('play', 14)} SIM NEXT GAME
+          ${icon('play', 14)} ${nextRiv ? `PLAY RIVALRY GAME (${nextOpp.id})` : 'SIM NEXT GAME'}
         </button>
         <div class="sim-secondary-row">
           <button type="button" class="sim-pill" id="btn-sim-5" data-action="sim-games" data-count="5">+5G</button>
@@ -653,16 +688,20 @@ export function renderCareerView(state, ui) {
     const rNames = ['First Round', 'Conference Semis', 'Conference Finals', 'NBA FINALS'];
     const po = state.playoffs;
     const mySer = po.series.find((x) => x.a === mt.id || x.b === mt.id);
+    const poRiv = mySer ? getActiveRivalry(state, mySer.a, mySer.b) : null;
     simPanel = `
       <div class="card playoff-card">
         <div class="card-header">
           <span class="card-title">${icon('trophy', 13)} NBA Playoffs • ${rNames[po.round]}</span>
-          <span class="pill sm ${mySer ? 'red' : ''}">${mySer ? 'IN CONTENTION' : 'WATCHING'}</span>
+          ${poRiv
+            ? `<span class="rivalry-badge sm">${icon('fire', 10)} ${escapeHtml((poRiv.levelName || 'Heated').toUpperCase())} RIVALRY</span>`
+            : `<span class="pill sm ${mySer ? 'red' : ''}">${mySer ? 'IN CONTENTION' : 'WATCHING'}</span>`}
         </div>
         ${mySer ? `
-          <div style="font-family:var(--font-rounded);font-size:20px;font-weight:900;letter-spacing:-0.02em;margin-bottom:4px">
+          <div style="font-family:var(--font-rounded);font-size:20px;font-weight:900;letter-spacing:-0.02em;margin-bottom:8px">
             (${mySer.sa}) ${mySer.a} <span style="color:var(--lime)">${mySer.wa} – ${mySer.wb}</span> ${mySer.b} (${mySer.sb})
-          </div>` : `
+          </div>
+          <div style="margin-bottom:8px">${chemPillHtml}</div>` : `
           <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">Eliminated from Playoffs. Sim forward to enter Offseason & FIBA.</div>`}
         ${renderLastGameStrip(lastBox)}
         <div class="sim-grid-3">

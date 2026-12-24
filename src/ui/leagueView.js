@@ -10,6 +10,12 @@ import {
   hasFullControl,
   getStaffCost
 } from '../engine/simEngine.js';
+import {
+  getChemistryProfile,
+  getActiveRivalry,
+  getActiveRivalries,
+  RIVALRY_DEMAND_BOOST
+} from '../engine/chemistryRivalry.js';
 import { getConfStandings, getAllMVPCandidates } from '../engine/seasonFlow.js';
 import {
   MAX_TRADES_PER_SEASON,
@@ -32,6 +38,8 @@ export function renderDuoWorkoutCard(state, ui) {
   if (!prev) return '';
 
   const p = prev.teammate;
+  const chem = getChemistryProfile(state.chemistry);
+  const duoBonusPct = Math.round((chem.duoTpMult - 1) * 100);
   const statusPill = prev.cooldown === 0
     ? `<span class="pill sm green" id="duo-status-pill">READY</span>`
     : `<span class="pill sm accent" id="duo-status-pill">COOLDOWN: ${prev.cooldown}G</span>`;
@@ -60,8 +68,14 @@ export function renderDuoWorkoutCard(state, ui) {
         <span class="card-title">${icon('users', 13)} Duo Workout (Every ${DUO_WORKOUT_COOLDOWN}G)</span>
         ${statusPill}
       </div>
-      <div style="font-size:12px;color:var(--muted);line-height:1.45;margin-bottom:12px">
-        Pick one teammate to train with. Upgrades your partner's POT & youth OVR progress while giving you targeted skill mastery, Training XP, and Chemistry.
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span style="font-size:12px;color:var(--muted);line-height:1.4;flex:1;min-width:170px">
+          Train with one teammate to elevate POT, youth OVR, Training XP, and Chemistry.
+        </span>
+        <button type="button" class="chem-pill compact" data-action="open-chemistry" style="--chem-hex:${chem.hex};--chem-rgb:${chem.rgb}">
+          <span class="chem-dot"></span>
+          <span>${chem.name}${duoBonusPct !== 0 ? ` (${duoBonusPct > 0 ? '+' : ''}${duoBonusPct}% XP)` : ''}</span>
+        </button>
       </div>
 
       <label class="field-lbl" for="duo-partner-select">Workout Partner</label>
@@ -285,12 +299,69 @@ export function renderRosterCard(state) {
     </div>`;
 }
 
+export function renderRivalriesCard(state, myTeamOnly = true) {
+  const myId = state.player.teamId;
+  const list = getActiveRivalries(state, myTeamOnly ? myId : null);
+  const title = myTeamOnly ? 'Franchise Rivalries' : 'Career Franchise Rivalries';
+
+  if (list.length === 0) {
+    return `
+      <div class="card" id="rivalries-card">
+        <div class="card-header">
+          <span class="card-title">${icon('fire', 13)} ${title}</span>
+          <span class="pill sm">None Yet</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.45">
+          Rivalries forge organically when your team clashes in <b style="color:#FFFFFF">2+ Playoff Series</b>, meets in the <b style="color:#FFFFFF">NBA Finals</b>, or survives a <b style="color:#FFFFFF">Game 7</b>. Rival games unlock <b style="color:var(--amber)">+35% Fans</b>, sharper Chemistry swings, and <b style="color:var(--red)">+25% Arena Demand</b>.
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="card" id="rivalries-card">
+      <div class="card-header">
+        <span class="card-title">${icon('fire', 13)} ${title}</span>
+        <span class="rivalry-badge sm">${list.length} Active</span>
+      </div>
+      <div class="item-list">
+        ${list.map((riv) => {
+          const teamAId = riv.teams.includes(myId) ? myId : riv.teams[0];
+          const teamBId = riv.teams.find((x) => x !== teamAId) || riv.teams[1];
+          const teamB = state.league.find((t) => t.id === teamBId);
+          const hA = (riv.h2h && riv.h2h[teamAId]) || { regW: 0, regL: 0, poW: 0, poL: 0, seriesW: 0, seriesL: 0 };
+          const demandPct = Math.round((riv.ticketDemandBoost || RIVALRY_DEMAND_BOOST) * 100);
+          const levelCls = riv.intensity >= 3 ? 'rivalry' : (riv.intensity === 2 ? 'red' : 'accent');
+          return `
+            <div class="rivalry-card-row" data-action="inspect-team" data-team-id="${escapeHtml(teamBId)}">
+              <div class="rivalry-row-top">
+                <div style="min-width:0">
+                  <div style="font-size:14px;font-weight:800;color:#FFFFFF;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <span>${escapeHtml(teamAId)} vs ${escapeHtml(teamB ? `${teamB.city} ${teamB.name}` : teamBId)}</span>
+                  </div>
+                  <div style="font-size:11px;color:var(--muted);margin-top:2px">
+                    ${escapeHtml(riv.originReason || 'Playoff Rivalry')} • ${riv.playoffSeries || 0} Series${riv.finalsMeetings ? ` • ${riv.finalsMeetings} Finals` : ''}${riv.game7s ? ` • ${riv.game7s} G7` : ''}
+                  </div>
+                </div>
+                <span class="${levelCls === 'rivalry' ? 'rivalry-badge sm' : `pill sm ${levelCls}`}">${icon('fire', 10)} ${escapeHtml((riv.levelName || 'Heated').toUpperCase())}</span>
+              </div>
+              <div class="rivalry-h2h-bar">
+                <span>Reg <b style="color:#FFFFFF">${hA.regW}-${hA.regL}</b></span>
+                <span>Playoffs <b style="color:#FFFFFF">${hA.poW}-${hA.poL}</b></span>
+                <span>Series <b style="color:var(--lime)">${hA.seriesW}-${hA.seriesL}</b></span>
+                <span style="margin-left:auto;color:var(--red);font-weight:750">+${demandPct}% Demand</span>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>
+    </div>`;
+}
+
 export function renderRotationTacticsView(state) {
   const mt = getMyTeam(state);
   const { role, mpg } = getPlayerRoleAndMinutes(state);
   const coachLvl = state.staff.coach || 1;
   const teamOvr = Math.round(getTeamOVR(state, mt));
-  const chem = Math.round(state.chemistry);
+  const chem = getChemistryProfile(state.chemistry);
   const activeCount = Math.min(10, mt.roster.length + 1);
   const reserveCount = Math.max(0, mt.roster.length + 1 - activeCount);
 
@@ -301,17 +372,17 @@ export function renderRotationTacticsView(state) {
         <span class="pill sm blue">Coach Lv.${coachLvl}/${MAX_STAFF_LEVEL}</span>
       </div>
       <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:12px">
-        Active 10-man NBA game rotation allocates <b style="color:#FFFFFF">240 total minutes</b> with your player locked into the rotation. Upgrade Coaching Staff and run Duo Workouts to elevate on-court chemistry and playoff execution.
+        Active 10-man NBA game rotation allocates <b style="color:#FFFFFF">240 total minutes</b> with your player locked into the rotation. Tap Chemistry to inspect active OVR, FG%, APG, and 4Q clutch modifiers.
       </div>
       <div class="fitness-grid-4" style="margin-top:0;margin-bottom:12px">
         <div class="fitness-metric center">
           <span class="fm-label">TEAM OVR</span>
           <span class="fm-val lime">${teamOvr}</span>
         </div>
-        <div class="fitness-metric center">
-          <span class="fm-label">CHEM</span>
-          <span class="fm-val sky">${chem}%</span>
-        </div>
+        <button type="button" class="fitness-metric center chem-metric-btn" data-action="open-chemistry">
+          <span class="fm-label">CHEM • TAP</span>
+          <span class="fm-val" style="color:${chem.hex}">${chem.rounded}%</span>
+        </button>
         <div class="fitness-metric center">
           <span class="fm-label">YOUR MPG</span>
           <span class="fm-val amber">${mpg}</span>
@@ -322,7 +393,7 @@ export function renderRotationTacticsView(state) {
         </div>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:0.5px solid var(--hairline)">
-        <span style="font-size:11.5px;color:var(--muted)">Role: <b style="color:#FFFFFF">${escapeHtml(role)}</b> • ${reserveCount} Reserve${reserveCount === 1 ? '' : 's'}</span>
+        <span style="font-size:11.5px;color:var(--muted)">Role: <b style="color:#FFFFFF">${escapeHtml(role)}</b> • <span style="color:${chem.hex};font-weight:750">${chem.name}</span></span>
         <div style="display:flex;gap:6px">
           <button type="button" class="pill sm green" data-action="nav-route" data-route="fo-staff">${icon('building', 11)} Staff</button>
           <button type="button" class="pill sm gold" data-action="nav-route" data-route="fo-trade">${icon('swap', 11)} Trade</button>
@@ -388,10 +459,14 @@ export function renderLeagueView(state, ui) {
           <div class="item-list">
             ${state.playoffs.series.map((ser) => {
               const mine = ser.a === state.player.teamId || ser.b === state.player.teamId;
+              const isRiv = mine && !!getActiveRivalry(state, ser.a, ser.b);
               return `
                 <div class="series-box ${mine ? 'mine' : ''}">
                   <span><b style="color:var(--muted)">(${ser.sa})</b> <b>${ser.a}</b></span>
-                  <span style="font-family:var(--font-rounded);font-weight:900;color:var(--lime)">${ser.wa} – ${ser.wb}</span>
+                  <span style="display:inline-flex;align-items:center;gap:6px">
+                    ${isRiv ? `<span class="rivalry-badge sm">${icon('fire', 9)} RIVALRY</span>` : ''}
+                    <span style="font-family:var(--font-rounded);font-weight:900;color:var(--lime)">${ser.wa} – ${ser.wb}</span>
+                  </span>
                   <span><b>${ser.b}</b> <b style="color:var(--muted)">(${ser.sb})</b></span>
                 </div>`;
             }).join('')}
@@ -414,12 +489,16 @@ export function renderLeagueView(state, ui) {
         </div>
         ${list.map((t, i) => {
           const mine = t.id === state.player.teamId;
+          const isRiv = !mine && !!getActiveRivalry(state, state.player.teamId, t.id);
           const pct = ((t.w / Math.max(1, t.w + t.l)) * 100).toFixed(0) + '%';
           const cutClass = i === 5 ? 'playoff-cut' : (i === 9 ? 'playin-cut' : '');
           return `
             <div class="table-row clickable ${mine ? 'mine' : ''} ${cutClass}" data-action="inspect-team" data-team-id="${t.id}">
               <span style="color:var(--muted);font-weight:750">${i + 1}</span>
-              <span style="font-weight:${mine ? 800 : 600};color:${mine ? '#FFFFFF' : 'var(--text-2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(t.city)} ${escapeHtml(t.name)}</span>
+              <span style="font-weight:${mine ? 800 : 600};color:${mine ? '#FFFFFF' : 'var(--text-2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:5px">
+                <span style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(t.city)} ${escapeHtml(t.name)}</span>
+                ${isRiv ? `<span class="rivalry-badge xs">${icon('fire', 9)} RIVAL</span>` : ''}
+              </span>
               <span style="text-align:center;color:var(--gold);font-family:var(--font-rounded);font-weight:800">${Math.round(getTeamOVR(state, t))}</span>
               <span style="text-align:right;font-weight:700">${t.w}-${t.l}</span>
               <span style="text-align:right;color:var(--muted)">${pct}</span>
@@ -429,7 +508,8 @@ export function renderLeagueView(state, ui) {
           <span><b style="color:var(--green)">---</b> Top 6 Playoff Lock</span>
           <span><b style="color:var(--amber)">---</b> Seeds 7–10 Play-In</span>
         </div>
-      </div>`;
+      </div>
+      ${renderRivalriesCard(state, true)}`;
   } else if (ui.leagueSub === 'roster') {
     body = renderRosterCard(state);
   } else if (ui.leagueSub === 'leaders') {

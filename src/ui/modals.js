@@ -1,6 +1,12 @@
 import { LUXURY_TAX, SECOND_APRON } from '../data/nbaRosters.js';
 import { BADGES, TIER_NAMES, getBadgeTier, fmt, escapeHtml } from '../data/badges.js';
 import { getPlayerOVR, getTeamOVR, getTeamPayroll } from '../engine/simEngine.js';
+import {
+  CHEMISTRY_TIERS,
+  getChemistryProfile,
+  getActiveRivalry,
+  RIVALRY_DEMAND_BOOST
+} from '../engine/chemistryRivalry.js';
 import { formatPickLabel } from '../engine/tradeEngine.js';
 import { exportStateJson } from '../engine/storage.js';
 import { icon, BADGE_CATEGORIES, ATTR_COLORS, renderBadgeShieldSvg } from './icons.js';
@@ -30,6 +36,141 @@ export function openModal(titleHtml, bodyHtml, footerHtml = '', subtitleHtml = '
 
 export function closeModal() {
   document.getElementById('modal-bg').classList.remove('open');
+}
+
+export function openChemistryModal(state) {
+  const chem = getChemistryProfile(state.chemistry);
+  const drivers = Array.isArray(state.chemDrivers) ? state.chemDrivers : [];
+  const streak = state.teamStreak || 0;
+
+  const fmtSigned = (n, suffix = '', decimals = 1) => {
+    const num = Number(n);
+    if (Math.abs(num) < 0.001) return `0${suffix}`;
+    const str = decimals === 0 ? Math.round(num).toString() : num.toFixed(decimals);
+    return (num > 0 ? `+${str}` : str) + suffix;
+  };
+
+  const fgPctVal = Math.round(chem.fgBonus * 1000) / 10;
+  const astPctVal = Math.round((chem.astConvMult - 1) * 100);
+  const duoPctVal = Math.round((chem.duoTpMult - 1) * 100);
+  const tovDisplay = chem.tovMod === 0 ? 'Baseline' : `${chem.tovMod > 0 ? '+' : ''}${chem.tovMod.toFixed(1)} TOV`;
+
+  const toneFor = (v, invert = false) => {
+    const val = invert ? -v : v;
+    if (val > 0.001) return 'var(--green)';
+    if (val < -0.001) return 'var(--red)';
+    return 'var(--text-2)';
+  };
+
+  const meterHtml = `
+    <div class="chem-sheet-hero">
+      <div class="chem-hero-top">
+        <div>
+          <div class="chem-big-val" style="color:${chem.hex}">${chem.rounded}%</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">
+            ${streak >= 2 ? `Active Streak: <b style="color:var(--green)">${streak}W</b>` : (streak <= -2 ? `Active Skid: <b style="color:var(--red)">${Math.abs(streak)}L</b>` : 'Locker Room Pulse')}
+          </div>
+        </div>
+        <span class="chem-tier-badge" style="--chem-hex:${chem.hex};--chem-rgb:${chem.rgb}">
+          ${escapeHtml(chem.name.toUpperCase())}
+        </span>
+      </div>
+
+      <div class="chem-meter-wrap">
+        <div class="chem-meter-track">
+          ${CHEMISTRY_TIERS.map((t) => {
+            const widthPct = t.id === 'toxic' ? 40 : (t.id === 'fractured' ? 20 : (t.id === 'neutral' ? 15 : (t.id === 'locked' ? 15 : 10)));
+            const isCur = t.id === chem.id;
+            return `<span class="chem-meter-seg ${isCur ? 'active' : ''}" style="width:${widthPct}%;background:${t.hex}" title="${t.name} (${t.min}-${t.max}%)"></span>`;
+          }).join('')}
+          <span class="chem-meter-pin" style="left:${Math.max(2, Math.min(98, chem.rounded))}%"></span>
+        </div>
+        <div class="chem-meter-labels">
+          <span style="color:#FF3B30">Toxic</span>
+          <span style="color:#FF9F0A">Fractured</span>
+          <span>Neutral</span>
+          <span style="color:#30D158">Locked In</span>
+          <span style="color:#A6FF00">Brotherhood</span>
+        </div>
+      </div>
+
+      <div style="font-size:12.5px;color:var(--text-2);line-height:1.45;margin-top:10px">${escapeHtml(chem.summary)}</div>
+    </div>`;
+
+  const effectsHtml = `
+    <div style="margin-bottom:16px">
+      <div class="card-title" style="margin-bottom:9px">${icon('bolt', 13)} Active Gameplay Modifiers</div>
+      <div class="chem-effects-grid">
+        <div class="chem-fx-cell">
+          <span class="fm-label">EFFECTIVE TEAM OVR</span>
+          <span class="chem-fx-val" style="color:${toneFor(chem.ovrMod)}">${fmtSigned(chem.ovrMod, ' OVR', 1)}</span>
+        </div>
+        <div class="chem-fx-cell">
+          <span class="fm-label">4Q CLUTCH EDGE</span>
+          <span class="chem-fx-val" style="color:${toneFor(chem.clutchMod)}">${fmtSigned(chem.clutchMod, ' PTS', 1)}</span>
+        </div>
+        <div class="chem-fx-cell">
+          <span class="fm-label">TEAM FG% IMPACT</span>
+          <span class="chem-fx-val" style="color:${toneFor(fgPctVal)}">${fmtSigned(fgPctVal, '%', 1)}</span>
+        </div>
+        <div class="chem-fx-cell">
+          <span class="fm-label">PASS CONVERSION</span>
+          <span class="chem-fx-val" style="color:${toneFor(astPctVal)}">${fmtSigned(astPctVal, '% APG', 0)}</span>
+        </div>
+        <div class="chem-fx-cell">
+          <span class="fm-label">TURNOVER PRESSURE</span>
+          <span class="chem-fx-val" style="color:${toneFor(chem.tovMod, true)}">${tovDisplay}</span>
+        </div>
+        <div class="chem-fx-cell">
+          <span class="fm-label">DUO XP & POT GROWTH</span>
+          <span class="chem-fx-val" style="color:${toneFor(duoPctVal)}">${fmtSigned(duoPctVal, '%', 0)}${chem.duoPotBonus >= 0.2 ? ' +POT' : ''}</span>
+        </div>
+      </div>
+      <div class="chem-risk-strip">
+        <span style="color:var(--muted)">Locker Room Dilemma Risk</span>
+        <span class="pill sm ${chem.dilemmaRisk === 'High' ? 'red' : (chem.dilemmaRisk === 'Elevated' ? 'accent' : (chem.dilemmaRisk === 'None' ? 'green' : ''))}">${chem.dilemmaRisk}</span>
+      </div>
+    </div>`;
+
+  const driversHtml = `
+    <div>
+      <div class="card-title" style="margin-bottom:8px">${icon('users', 13)} Recent Chemistry Drivers</div>
+      ${drivers.length === 0
+        ? `<div class="chem-driver-row">
+             <span style="color:var(--text-2);font-size:12.5px">Season Baseline • Play games, chain win streaks, or run Duo Workouts</span>
+             <span class="pill sm">72%</span>
+           </div>`
+        : `<div class="item-list" style="gap:6px">
+            ${drivers.map((d) => {
+              const pos = d.delta > 0;
+              const neg = d.delta < 0;
+              const valTxt = d.delta === 0
+                ? 'RESET'
+                : `${pos ? '+' : ''}${Math.abs(d.delta % 1) < 0.05 ? Math.round(d.delta) : d.delta.toFixed(1)}`;
+              return `
+                <div class="chem-driver-row">
+                  <div style="min-width:0">
+                    <div style="font-size:13px;font-weight:700;color:#FFFFFF">${escapeHtml(d.label)}</div>
+                    <div style="font-size:11px;color:var(--muted)">Season ${d.seasonNum || state.seasonNum}${d.gameDay ? ` • Game ${d.gameDay}` : ''}${d.count > 1 ? ` • ${d.count}x` : ''}</div>
+                  </div>
+                  <span class="pill sm ${pos ? 'green' : (neg ? 'red' : '')}" style="font-family:var(--font-rounded);font-weight:850">${valTxt}</span>
+                </div>`;
+            }).join('')}
+          </div>`}
+    </div>`;
+
+  const footerHtml = `
+    <div class="btn-row">
+      <button type="button" class="sec-btn" data-action="close-modal">Close</button>
+      <button type="button" class="full-btn" data-action="nav-route" data-route="player-duo" data-close-modal="true">${icon('users', 15)} Duo Workouts</button>
+    </div>`;
+
+  openModal(
+    'Team Chemistry',
+    meterHtml + effectsHtml + driversHtml,
+    footerHtml,
+    `${chem.name} Tier (${chem.rounded}%) • Locker Room Report`
+  );
 }
 
 export function openBadgeDetailModal(state, badgeId) {
@@ -134,7 +275,15 @@ export function openBoxScoreModal(state, boxId, activeSide = null) {
     return acc;
   }, { min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, tov: 0 });
 
+  const rivalryBanner = box.isRivalry
+    ? `<div class="rivalry-box-banner">
+         <span class="rivalry-badge">${icon('fire', 11)} RIVALRY${box.rivalryLevel ? ` • ${escapeHtml(box.rivalryLevel.toUpperCase())}` : ''}</span>
+         <span style="font-size:11px;color:var(--text-2);font-weight:650">+35% Fans • +${Math.round((box.ticketDemandBoost || RIVALRY_DEMAND_BOOST) * 100)}% Arena Demand</span>
+       </div>`
+    : '';
+
   const qHtml = `
+    ${rivalryBanner}
     <table class="q-table">
       <thead><tr><th>TEAM</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>TOT</th></tr></thead>
       <tbody>
@@ -198,11 +347,12 @@ export function openBoxScoreModal(state, boxId, activeSide = null) {
       </table>
     </div>`;
 
+  const titlePrefix = box.isRivalry ? `<span class="rivalry-badge sm" style="margin-right:6px;vertical-align:middle">${icon('fire', 10)} RIVALRY</span>` : '';
   openModal(
-    `${escapeHtml(box.a.id)} ${box.a.score} – ${box.b.score} ${escapeHtml(box.b.id)}`,
+    `${titlePrefix}${escapeHtml(box.a.id)} ${box.a.score} – ${box.b.score} ${escapeHtml(box.b.id)}`,
     qHtml + switchHtml + tableHtml,
     '',
-    `${escapeHtml(box.label)} • Official Box Score`
+    `${escapeHtml(box.label)} • Official Box Score${box.isRivalry && box.rivalryLevel ? ` • ${box.rivalryLevel} Rivalry` : ''}`
   );
 }
 
@@ -211,8 +361,20 @@ export function openTeamInspectorModal(state, teamId) {
   if (!t) return;
   const pay = getTeamPayroll(state, t);
   const payColor = pay > SECOND_APRON ? 'var(--red)' : (pay > LUXURY_TAX ? 'var(--amber)' : 'var(--green)');
+  const riv = t.id !== state.player.teamId ? getActiveRivalry(state, state.player.teamId, t.id) : null;
+  const myH2h = riv && riv.h2h ? riv.h2h[state.player.teamId] : null;
+
+  const rivBanner = riv
+    ? `<div class="rivalry-box-banner" style="margin-bottom:12px">
+         <span class="rivalry-badge">${icon('fire', 11)} ${escapeHtml((riv.levelName || 'Heated').toUpperCase())} RIVALRY</span>
+         <span style="font-size:11px;color:var(--text-2);font-weight:650">
+           Reg ${myH2h ? `${myH2h.regW}-${myH2h.regL}` : '0-0'} • PO ${myH2h ? `${myH2h.poW}-${myH2h.poL}` : '0-0'}
+         </span>
+       </div>`
+    : '';
 
   const summaryHtml = `
+    ${rivBanner}
     <div class="fitness-grid-4" style="margin-top:0;border-top:none;padding-top:0;margin-bottom:10px;grid-template-columns:repeat(3,1fr)">
       <div class="fitness-metric">
         <span class="fm-label">TEAM OVR</span>

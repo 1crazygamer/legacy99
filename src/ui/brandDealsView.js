@@ -19,6 +19,7 @@ import {
   getActiveSponsorPayPerGame
 } from '../engine/simEngine.js';
 import { icon } from './icons.js';
+import { renderRivalriesCard } from './leagueView.js';
 
 export function renderBusinessView(state, ui) {
   const activeSub = (ui && ui.businessSub) || 'deals';
@@ -407,6 +408,8 @@ export function renderLegacyView(state) {
               </div>`).join('')}
           </div>`}
     </div>
+
+    ${renderRivalriesCard(state, false)}
 
     <div class="card">
       <div class="card-header"><span class="card-title">Save Backup & New Career</span></div>

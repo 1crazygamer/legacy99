@@ -22,6 +22,7 @@ import {
   hasFullControl
 } from '../engine/simEngine.js';
 import { getDuoWorkoutCost, MAX_TRADES_PER_SEASON } from '../engine/tradeEngine.js';
+import { getChemistryProfile } from '../engine/chemistryRivalry.js';
 import { icon, ATTR_COLORS } from './icons.js';
 
 /**
@@ -297,17 +298,26 @@ export function renderSystemSettingsView(state) {
   const peakOvr = calcPlayerOVR(caps, p.pos);
   const payroll = getTeamPayroll(state, mt);
 
+  const chem = getChemistryProfile(state.chemistry);
+
   return `
     <div class="card hero-card">
       <div class="card-header">
         <span class="card-title">${icon('settings', 13)} Dynasty & Career Profile</span>
-        <span class="pill sm lime">v4.5</span>
+        <span class="pill sm lime">v4.6</span>
       </div>
       <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">
         ${escapeHtml(p.name)} #${escapeHtml(p.jersey)} ${nat.flag}
       </div>
-      <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">
         ${p.pos} • ${escapeHtml(p.archetype)} • ${escapeHtml(mt.city)} ${escapeHtml(mt.name)}
+      </div>
+      <div style="margin-bottom:12px">
+        <button type="button" class="chem-pill compact" data-action="open-chemistry" style="--chem-hex:${chem.hex};--chem-rgb:${chem.rgb}">
+          <span class="chem-dot"></span>
+          <span>Chemistry ${chem.rounded}% • ${chem.name}</span>
+          ${icon('chevronRight', 12)}
+        </button>
       </div>
       <div class="fitness-grid-4" style="margin-top:0">
         <div class="fitness-metric center">

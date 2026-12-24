@@ -1,3 +1,5 @@
+import { adjustChemistry } from '../engine/chemistryRivalry.js';
+
 export function fmt(n) {
   if (!isFinite(n)) return '0';
   const sign = n < 0 ? '-' : '';
@@ -153,29 +155,31 @@ export const BRAND_DROPS = [
 
 export const DILEMMAS = [
   {
+    id: 'media_podcast',
     tag: 'MEDIA • PRESS ROOM',
     text: 'A national podcast invites you to talk candidly about your role and the locker room.',
     a: {
       label: 'Do the podcast',
-      fx: '+12% Fans, -2 Team Chemistry',
+      fx: '+12% Fans, -5 Team Chemistry',
       run: (s, toast) => {
         const g = Math.max(3500, Math.floor(s.fans * 0.12));
         s.fans += g;
-        s.chemistry = Math.max(40, s.chemistry - 2);
-        toast(`Clip went viral! +${fmt(g)} fans`);
+        adjustChemistry(s, -5, 'Selfish Media Soundbite');
+        toast(`Clip went viral! +${fmt(g)} fans, -5 Chemistry`);
       }
     },
     b: {
       label: 'Keep it in-house',
       fx: '+4 Chemistry, +65 Training XP',
       run: (s, toast) => {
-        s.chemistry = Math.min(100, s.chemistry + 4);
+        adjustChemistry(s, 4, 'Locker Room Maturity');
         s.tp += 65;
-        toast('Coach praised your maturity. +65 TP');
+        toast('Coach praised your maturity. +4 Chem, +65 TP');
       }
     }
   },
   {
+    id: 'fashion_tunnel',
     tag: 'OFF-COURT • FASHION',
     text: 'A top creative director offers to style your tunnel fits for a national TV stretch.',
     a: {
@@ -202,6 +206,7 @@ export const DILEMMAS = [
     }
   },
   {
+    id: 'film_study',
     tag: 'TRAINING • FILM STUDY',
     text: 'An NBA Hall-of-Famer invites you to a private off-day skill breakdown session.',
     a: {
@@ -219,16 +224,17 @@ export const DILEMMAS = [
       }
     },
     b: {
-      label: 'Rest & recover',
+      label: 'Rest & recover with squad',
       fx: '+5 Chemistry & +55 TP',
       run: (s, toast) => {
-        s.chemistry = Math.min(100, s.chemistry + 5);
+        adjustChemistry(s, 5, 'Team Film & Recovery');
         s.tp += 55;
-        toast('Fresh legs for the next stretch.');
+        toast('Fresh legs & tight bond. +5 Chem, +55 TP');
       }
     }
   },
   {
+    id: 'road_leadership',
     tag: 'LOCKER ROOM • LEADERSHIP',
     text: 'Your team just dropped a rough stretch. How do you respond before the next road trip?',
     a: {
@@ -236,17 +242,102 @@ export const DILEMMAS = [
       fx: '+8 Team Chemistry',
       run: (s, toast) => {
         s.cash = Math.max(0, s.cash - 25000);
-        s.chemistry = Math.min(100, s.chemistry + 8);
+        adjustChemistry(s, 8, 'Team Dinner & Leadership');
         toast('Locker room locked back in! +8 Chemistry');
       }
     },
     b: {
       label: 'Lead by example',
-      fx: '+95 Training XP',
+      fx: '+3 Chemistry & +75 Training XP',
       run: (s, toast) => {
-        s.tp += 95;
-        toast('Extra shots up after practice. +95 TP');
+        adjustChemistry(s, 3, 'Practice Leadership');
+        s.tp += 75;
+        toast('Extra shots up after practice. +3 Chem, +75 TP');
       }
     }
   }
 ];
+
+/**
+ * Dedicated Locker Room Crisis dilemmas triggered when Team Chemistry drops below 60% (Fractured / Toxic).
+ */
+export const LOCKER_ROOM_DILEMMAS = [
+  {
+    id: 'lr_players_meeting',
+    tag: 'LOCKER ROOM CRISIS • CHEMISTRY ALERT',
+    text: 'Frustration boiled over during shootaround after a sloppy practice. Veterans are eyeing your response.',
+    a: {
+      label: 'Call players-only meeting',
+      fx: '+9 Team Chemistry, -25 TP',
+      run: (s, toast) => {
+        adjustChemistry(s, 9, 'Players-Only Meeting');
+        s.tp = Math.max(0, s.tp - 25);
+        toast('Cleared the air in the locker room! +9 Chemistry');
+      }
+    },
+    b: {
+      label: 'Air grievances to beat writers',
+      fx: '+15% Fans, -7 Team Chemistry',
+      run: (s, toast) => {
+        const g = Math.max(5000, Math.floor(s.fans * 0.15));
+        s.fans += g;
+        adjustChemistry(s, -7, 'Public Media Rip');
+        toast(`Headlines exploded! +${fmt(g)} fans, -7 Chemistry`);
+      }
+    }
+  },
+  {
+    id: 'lr_touch_dispute',
+    tag: 'LOCKER ROOM CRISIS • ROLE FRICTION',
+    text: 'A starting teammate complains privately that the offense has gotten stagnant and too iso-heavy.',
+    a: {
+      label: 'Promise extra ball movement',
+      fx: '+7 Team Chemistry, +35 TP',
+      run: (s, toast) => {
+        adjustChemistry(s, 7, 'Shared Offense Pact');
+        s.tp += 35;
+        toast('Teammates bought back into the system! +7 Chemistry');
+      }
+    },
+    b: {
+      label: 'Demand the ball in crunch time',
+      fx: '+90 Training XP, -6 Team Chemistry',
+      run: (s, toast) => {
+        s.tp += 90;
+        adjustChemistry(s, -6, 'Alpha Ego Clash');
+        toast('Tension lingers on the bench. +90 TP, -6 Chemistry');
+      }
+    }
+  },
+  {
+    id: 'lr_bench_tension',
+    tag: 'LOCKER ROOM CRISIS • BENCH MORALE',
+    text: 'Young bench players feel disconnected from the starters during a tense road trip.',
+    a: {
+      label: 'Run extra unit film + dinner ($20K)',
+      fx: '+8 Team Chemistry',
+      run: (s, toast) => {
+        s.cash = Math.max(0, s.cash - 20000);
+        adjustChemistry(s, 8, 'Unified Bench Bonding');
+        toast('Full 14-man squad rallied together! +8 Chemistry');
+      }
+    },
+    b: {
+      label: 'Stay out of locker politics',
+      fx: '+50 Training XP, -4 Team Chemistry',
+      run: (s, toast) => {
+        s.tp += 50;
+        adjustChemistry(s, -4, 'Locker Room Drift');
+        toast('Kept your headphones on. +50 TP, -4 Chemistry');
+      }
+    }
+  }
+];
+
+export function resolveDilemmaByRef(ref) {
+  if (!ref) return null;
+  if (ref.pool === 'locker') {
+    return LOCKER_ROOM_DILEMMAS[ref.idx] || LOCKER_ROOM_DILEMMAS[0];
+  }
+  return DILEMMAS[ref.idx] || DILEMMAS[0];
+}

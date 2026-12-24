@@ -10,6 +10,7 @@ import {
   hasInfluence,
   hasFullControl
 } from './simEngine.js';
+import { getChemistryProfile, adjustChemistry } from './chemistryRivalry.js';
 
 export const MAX_TRADES_PER_SEASON = 2;
 export const DUO_WORKOUT_COOLDOWN = 10;
@@ -218,7 +219,8 @@ export function executeTrade(state, proposal, addNews) {
   otherTeam.picks.sort(sortPicks);
 
   state.tradesThisSeason++;
-  state.chemistry = Math.max(50, state.chemistry - 2.5);
+  const tradeChemDrop = evalRes.myPlayers.length === 0 ? 1.5 : Math.min(6, 3 + evalRes.myPlayers.length);
+  adjustChemistry(state, -tradeChemDrop, 'Mid-Season Trade');
 
   const sentDesc = [
     ...evalRes.myPlayers.map((p) => p.name),
@@ -232,7 +234,7 @@ export function executeTrade(state, proposal, addNews) {
   if (addNews) {
     addNews(`TRADE: ${myTeam.id} acquired ${gotDesc} from ${otherTeam.id} for ${sentDesc}.`);
   }
-  return { ok: true, message: `TRADE OFFICIAL: Acquired ${gotDesc}` };
+  return { ok: true, message: `TRADE OFFICIAL: Acquired ${gotDesc} (-${tradeChemDrop} Chem)` };
 }
 
 // ================================================================
@@ -276,7 +278,7 @@ export function getDuoWorkoutCost(teammate) {
 
 /**
  * Computes exact preview of Cash cost, cooldown state, teammate POT/OVR gains,
- * user targeted skill progress + TP gains (respecting archetype ceilings & elite diminishing returns),
+ * user targeted skill progress + TP gains (scaled by Team Chemistry & archetype ceilings),
  * and Team Chemistry boost.
  */
 export function previewDuoWorkout(state, teammateId) {
@@ -286,26 +288,33 @@ export function previewDuoWorkout(state, teammateId) {
 
   const userOvr = getPlayerOVR(state);
   const attrCaps = getPlayerAttrCaps(state);
+  const chem = getChemistryProfile(state.chemistry);
   const cooldown = Math.max(0, state.duoWorkoutCooldown || 0);
   const cost = getDuoWorkoutCost(p);
   const focus = getDuoWorkoutFocus(p.pos, state.player.attrs, attrCaps);
 
-  // Teammate POT gain & young OVR progress (age <= 25)
+  // Teammate POT gain & young OVR progress (age <= 25), boosted by high Team Chemistry
   let potGain = 0;
   if (p.pot < 98) {
     if (p.age <= 22 && p.pot < 88) potGain = Math.min(2, 98 - p.pot);
     else if (p.age <= 27 && p.pot < 95) potGain = 1;
     else if (p.pot < 92) potGain = 1;
+    // Brotherhood (90%+) unlocks extra +1 POT upside for developing teammates
+    if (chem.duoPotBonus >= 0.20 && p.age <= 25 && p.pot + potGain < 97) {
+      potGain = Math.min(2, potGain + 1, 98 - p.pot);
+    }
   }
 
   const isYoung = p.age <= 25;
   const curTeammateDev = p.duoDevXp || 0;
-  const youngDevGain = isYoung ? (p.age <= 21 ? 50 : 40) : 0;
+  const baseYoungDev = isYoung ? (p.age <= 21 ? 50 : 40) : 0;
+  const youngDevGain = isYoung ? Math.round(baseYoungDev * chem.duoTpMult) : 0;
   const projPot = Math.min(98, p.pot + potGain);
   const willPopTeammateOvr = isYoung && p.ovr < projPot && (curTeammateDev + youngDevGain >= 100);
 
-  // User gains scaled by teammate OVR AND diminishing mastery at elite ratings
-  const tpGain = Math.round(32 + Math.max(0, p.ovr - 70) * 1.8);
+  // User gains scaled by teammate OVR, Team Chemistry (-10% to +20%), and diminishing elite mastery
+  const baseTpGain = Math.round(32 + Math.max(0, p.ovr - 70) * 1.8);
+  const tpGain = Math.max(18, Math.round(baseTpGain * chem.duoTpMult));
   const mentorBonus = p.ovr >= userOvr + 5 ? 10 : 0;
   const curAttrVal = state.player.attrs[focus.attr] || 70;
   const attrCap = attrCaps[focus.attr] || 95;
@@ -313,12 +322,12 @@ export function previewDuoWorkout(state, teammateId) {
 
   const rawProg = Math.round(28 + Math.max(0, p.ovr - 70) * 1.5) + mentorBonus;
   const masteryScale = curAttrVal >= 92 ? 0.24 : (curAttrVal >= 87 ? 0.42 : (curAttrVal >= 81 ? 0.68 : 1.0));
-  const skillProgGain = isAtCap ? 0 : Math.max(6, Math.min(60, Math.round(rawProg * masteryScale)));
+  const skillProgGain = isAtCap ? 0 : Math.max(6, Math.min(65, Math.round(rawProg * masteryScale * chem.duoTpMult)));
 
   const curSkillProg = (state.player.skillProgress && state.player.skillProgress[focus.attr]) || 0;
   const willPopUserAttr = !isAtCap && (curSkillProg + skillProgGain >= 100);
 
-  const chemGain = 2.0;
+  const chemGain = 2.5;
   const canRun = cooldown === 0 && state.cash >= cost;
 
   return {
@@ -341,7 +350,9 @@ export function previewDuoWorkout(state, teammateId) {
     attrCap,
     isAtCap,
     willPopUserAttr,
-    chemGain
+    chemGain,
+    chemTierName: chem.name,
+    chemDuoMult: chem.duoTpMult
   };
 }
 
@@ -415,8 +426,8 @@ export function runDuoWorkout(state, teammateId, addNews, toastFn) {
     }
   }
 
-  // 3. Boost Team Chemistry
-  state.chemistry = Math.min(100, state.chemistry + prev.chemGain);
+  // 3. Boost Team Chemistry & log recent driver
+  adjustChemistry(state, prev.chemGain, 'Duo Workouts');
 
   const tmSummary = teammateOvrPopped
     ? `${p.name} OVR ${oldOvr}→${p.ovr}, POT ${oldPot}→${p.pot}`
