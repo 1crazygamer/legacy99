@@ -105,6 +105,7 @@ const ICON_PATHS = {
   sparkles: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r="0.8" fill="currentColor" stroke="none"/>',
   medicalCross: '<rect x="9.5" y="4" width="5" height="16" rx="1.2" fill="currentColor" stroke="none"/><rect x="4" y="9.5" width="16" height="5" rx="1.2" fill="currentColor" stroke="none"/>',
+  arena: '<rect x="2.5" y="5" width="19" height="14" rx="6"/><rect x="7" y="8.5" width="10" height="7" rx="1.5"/><path d="M12 8.5v7"/><circle cx="12" cy="12" r="1.5"/>',
   shuffle: '<path d="M16 4h4v4"/><path d="M4 20L20 4"/><path d="M20 16v4h-4"/><path d="M14 14l6 6"/><path d="M4 4l5 5"/>'
 };
 

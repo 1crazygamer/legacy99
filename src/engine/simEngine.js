@@ -23,6 +23,10 @@ import {
   isUserPlayingThrough,
   PLAY_THROUGH_OVR_PENALTY
 } from './injuryEngine.js';
+import {
+  evaluateArenaMetrics,
+  processHomeGameArenaRevenue
+} from './arenaEngine.js';
 
 export function getPlayerOVR(state) {
   return calcPlayerOVR(state.player.attrs, state.player.pos);
@@ -494,8 +498,17 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
     return { lines, totalPts };
   };
 
-  const homeBoostA = meta.homeSide === 'A' ? 1.35 : 0;
-  const homeBoostB = meta.homeSide === 'B' ? 1.35 : 0;
+  const isUserHome = !isFiba && !isAllStar && !!userSide && meta.homeSide === userSide;
+  const homeArenaMetrics = isUserHome
+    ? evaluateArenaMetrics(state, { isRivalry: !!rivalry, isPlayoff, isPlayIn: !!meta.isPlayIn })
+    : null;
+  const aiHomeBoost = isPlayoff ? 2.45 : (meta.isPlayIn ? 2.15 : 2.05);
+  const homeBoostA = meta.homeSide === 'A'
+    ? (isUserHome && userSide === 'A' ? homeArenaMetrics.homeOvrBoost : aiHomeBoost)
+    : 0;
+  const homeBoostB = meta.homeSide === 'B'
+    ? (isUserHome && userSide === 'B' ? homeArenaMetrics.homeOvrBoost : aiHomeBoost)
+    : 0;
   const rA = (teamA.ovrOverride || getTeamOVR(state, teamA)) + homeBoostA;
   const rB = (teamB.ovrOverride || getTeamOVR(state, teamB)) + homeBoostB;
   const sideA = simSide(teamA.roster, userSide === 'A', rA, rB);
@@ -569,6 +582,17 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
     rivalryLevel: rivalry ? rivalry.levelName : null,
     rivalryIntensity: rivalry ? rivalry.intensity : 0,
     ticketDemandBoost: rivalry ? (rivalry.ticketDemandBoost || RIVALRY_DEMAND_BOOST) : 0,
+    homeSide: meta.homeSide || null,
+    isUserHome,
+    arenaSnap: homeArenaMetrics
+      ? {
+          attendancePct: homeArenaMetrics.attendancePct,
+          totalSold: homeArenaMetrics.totalSold,
+          grossRevenue: homeArenaMetrics.grossRevenue,
+          homeOvrBoost: homeArenaMetrics.homeOvrBoost,
+          atmosphereLabel: homeArenaMetrics.atmosphereLabel
+        }
+      : null,
     userSide: userSide || null,
     userDnp: !!userSittingOut,
     userPlayingHurt: !!userPlayingHurt,
@@ -853,7 +877,7 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
   const isOfficialNba = !box.isFiba && !box.isAllStar;
   const mult = box.isFiba ? 1.35 : (box.isPlayoff ? 1.35 : (box.isPlayIn ? 1.25 : (box.isAllStar ? 1.45 : 1.0)));
 
-  // User sat out (DNP - Injured): never increment GP or touch uLine; still process guaranteed salary, team H2H, chemistry, & sponsors
+  // User sat out (DNP - Injured): never increment GP or touch uLine; still process guaranteed salary, home gate, team H2H, chemistry, & sponsors
   if (!uLine) {
     if (box.userDnp && isOfficialNba) {
       state.cash += Math.floor(getNetPayPerGame(state) * mult);
@@ -861,6 +885,15 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
         state.duoWorkoutCooldown = Math.max(0, state.duoWorkoutCooldown - 1);
       }
       const isRivalry = !!box.isRivalry || !!getActiveRivalry(state, mySide.id, oppSide.id);
+      if (box.isUserHome) {
+        processHomeGameArenaRevenue(state, {
+          isRivalry,
+          isPlayoff: box.isPlayoff,
+          isPlayIn: box.isPlayIn,
+          oppId: oppSide.id,
+          label: box.label
+        });
+      }
       recordRivalryGameResult(
         state,
         won ? mySide.id : oppSide.id,
@@ -895,7 +928,7 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
     p.careerStats.ast += uLine.ast;
   }
 
-  // Earnings, Fans & Training XP
+  // Earnings, Home Gate Revenue, Fans & Training XP
   const bFx = getAllBadgeEffects(p.attrs);
 
   if (!box.isFiba && !box.isAllStar) {
@@ -905,6 +938,18 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
   const isRivalry = isOfficialNba && (!!box.isRivalry || !!getActiveRivalry(state, mySide.id, oppSide.id));
   const rivFanMult = isRivalry ? RIVALRY_FANS_MULT : 1.0;
 
+  let arenaFanMult = 1.0;
+  if (isOfficialNba && box.isUserHome) {
+    const arenaRes = processHomeGameArenaRevenue(state, {
+      isRivalry,
+      isPlayoff: box.isPlayoff,
+      isPlayIn: box.isPlayIn,
+      oppId: oppSide.id,
+      label: box.label
+    });
+    arenaFanMult = Math.max(0.75, 1 + (arenaRes.fanGrowthMod || 0));
+  }
+
   const sponsorFans = getActiveSponsorFansPerGame(state);
   const editorialLv = Math.min(MAX_BRAND_LEVEL, state.brand.editorial || 1);
   const perfFans = Math.floor(
@@ -912,7 +957,7 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
     (state.brand.unlocked ? (1 + (editorialLv - 1) * 0.16) : 1)
   );
   const extraFans = box.isFiba ? 1100 : (box.isAllStar ? 3000 : sponsorFans);
-  state.fans += Math.floor((perfFans + extraFans) * mult * rivFanMult);
+  state.fans += Math.floor((perfFans + extraFans) * mult * rivFanMult * arenaFanMult);
 
   const analyticsLv = Math.min(MAX_STAFF_LEVEL, state.staff.analytics || 1);
   const medicalLv = Math.min(MAX_STAFF_LEVEL, state.staff.medical || 1);

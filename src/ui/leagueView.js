@@ -430,6 +430,7 @@ export function renderRotationTacticsView(state) {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:0.5px solid var(--hairline)">
         <span style="font-size:11.5px;color:var(--muted)">Role: <b style="color:#FFFFFF">${escapeHtml(role)}</b> • <span style="color:${chem.hex};font-weight:750">${chem.name}</span></span>
         <div style="display:flex;gap:6px">
+          <button type="button" class="pill sm blue" data-action="nav-route" data-route="fo-arena">${icon('arena', 11)} Arena</button>
           <button type="button" class="pill sm green" data-action="nav-route" data-route="fo-staff">${icon('building', 11)} Staff</button>
           <button type="button" class="pill sm gold" data-action="nav-route" data-route="fo-trade">${icon('swap', 11)} Trade</button>
         </div>

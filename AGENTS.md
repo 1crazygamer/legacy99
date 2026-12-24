@@ -22,6 +22,7 @@ legacy99/
     │   ├── fiba.js            # 12 FIBA national teams, event calendar & national roster builder
     │   └── nbaRosters.js      # 30-team NBA seed (390 real 2026-27 players), 2K POT/salary curves, 3-yr draft picks
     ├── engine/
+    │   ├── arenaEngine.js     # 30 NBA arenas, 5 seating tiers, SeatGeek Deal Scores, dynamic demand & Home-Court Advantage
     │   ├── chemistryRivalry.js # 5-tier Team Chemistry engine (OVR/FG%/APG/TOV/4Q clutch/Duo) & Organic Franchise Rivalries
     │   ├── injuryEngine.js    # Realistic NBA Injury System (4 tiers, Bio-Lab medical bonus, Play Through Pain, DNP recovery)
     │   ├── simEngine.js       # Rotation builder, possession-budget detailed box scores, fast AI-vs-AI sim
@@ -33,6 +34,7 @@ legacy99/
         ├── creator.js         # Prospect Creator with position-locked archetypes & 2K27 color-coded bars
         ├── careerView.js      # Career tab: Regular, Injury Recovery Card, All-Star, Play-In, Playoffs, FIBA, Draft/FA
         ├── leagueView.js      # League tab: Standings/Brackets, Rivalries H2H, Roster, Injury Report, Rotation/Tactics, Front Office
+        ├── arenaView.js       # SeatGeek-style top-down SVG Arena Bowl, floating price pins, rafters & Deal Score controls
         ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/rivalries/history
         ├── navDrawer.js       # Data-driven floating Liquid Glass menu drawer, breadcrumb pill & System views
         └── modals.js          # iOS bottom sheets: Chemistry Breakdown, Box Score (with DNP footer), Team Inspector, Badges, Backup

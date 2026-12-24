@@ -57,6 +57,12 @@ import {
   isUserPlayingThrough,
   setUserInjuryMode
 } from './engine/injuryEngine.js';
+import {
+  evaluateArenaMetrics,
+  setArenaZonePrice,
+  applyArenaPricingPreset,
+  acquireArenaTicketingRights
+} from './engine/arenaEngine.js';
 import { createPlayerCreator } from './ui/creator.js';
 import {
   renderCareerView,
@@ -71,6 +77,7 @@ import {
   renderRotationTacticsView,
   renderInjuryReportView
 } from './ui/leagueView.js';
+import { renderArenaView } from './ui/arenaView.js';
 import { renderBusinessView, renderLegacyView } from './ui/brandDealsView.js';
 import {
   findNavRoute,
@@ -90,7 +97,7 @@ import {
   openImportModal,
   openNewCareerModal,
   openOfflineEarningsModal
-} from './ui/modals.js?v=471';
+} from './ui/modals.js?v=48';
 import { getTeamTheme } from './ui/icons.js';
 
 let state = null;
@@ -106,6 +113,8 @@ const ui = {
   standingsConf: 'West',
   allStarTab: null,
   duoPartnerId: '',
+  arenaZoneId: 'lower_side',
+  arenaContext: 'live',
   tradeDraft: {
     targetTeamId: 'BOS',
     myPlayerIds: [],
@@ -252,6 +261,7 @@ function renderNestedView(routeId) {
     case 'player-logs': return renderBoxLogsCard(state);
     case 'player-duo': return renderDuoWorkoutCard(state, ui);
     case 'fo-rotation': return renderRotationTacticsView(state);
+    case 'fo-arena': return renderArenaView(state, ui);
     case 'fo-injuries': return renderInjuryReportView(state);
     case 'fo-trade': return renderTradeMachineCard(state, ui);
     case 'fo-staff': return renderStaffCard(state);
@@ -603,6 +613,44 @@ function handleAction(btn) {
       break;
     }
 
+    case 'select-arena-zone':
+      if (btn.dataset.zone) {
+        ui.arenaZoneId = btn.dataset.zone;
+        renderAll();
+      }
+      break;
+
+    case 'set-arena-context':
+      if (btn.dataset.ctx) {
+        ui.arenaContext = btn.dataset.ctx;
+        renderAll();
+      }
+      break;
+
+    case 'arena-step-price': {
+      const zoneId = btn.dataset.zone;
+      const delta = Number(btn.dataset.delta) || 0;
+      const cur = (state.arena && state.arena.prices && state.arena.prices[zoneId]) || 0;
+      const res = setArenaZonePrice(state, zoneId, cur + delta);
+      if (res.ok) commitAndRender();
+      else toast(res.message);
+      break;
+    }
+
+    case 'arena-preset': {
+      const res = applyArenaPricingPreset(state, btn.dataset.preset || 'pack', ui.arenaContext || 'live');
+      toast(res.message);
+      if (res.ok) commitAndRender();
+      break;
+    }
+
+    case 'buy-arena-rights': {
+      const res = acquireArenaTicketingRights(state, addNews);
+      toast(res.message);
+      if (res.ok) commitAndRender();
+      break;
+    }
+
     case 'unlock-brand': {
       if (state.brand.unlocked || getPlayerOVR(state) < 80 || state.fans < 150000 || state.cash < 250000) return;
       const inp = document.getElementById('brand-launch-name');
@@ -754,8 +802,58 @@ function handleAction(btn) {
   }
 }
 
+function updateArenaLiveReadouts(zoneId) {
+  if (!state) return;
+  const m = evaluateArenaMetrics(state, { contextMode: ui.arenaContext || 'live' });
+  const z = m.zones.find((x) => x.id === zoneId);
+  if (!z) return;
+
+  const priceEl = document.getElementById('arena-selected-price');
+  if (priceEl) priceEl.textContent = `$${z.price.toLocaleString('en-US')}`;
+
+  const pinEl = document.getElementById(`arena-pin-${zoneId}`);
+  if (pinEl) {
+    pinEl.classList.remove('status-green', 'status-amber', 'status-red');
+    pinEl.classList.add(`status-${z.deal.statusKey}`);
+    const dot = pinEl.querySelector('.pin-dot');
+    const txt = pinEl.querySelector('.pin-price');
+    if (dot) dot.style.background = z.deal.statusColor;
+    if (txt) txt.textContent = `$${z.price.toLocaleString('en-US')}`;
+  }
+
+  const dealEl = document.getElementById('arena-deal-badge');
+  if (dealEl) {
+    dealEl.textContent = z.deal.badgeText;
+    dealEl.style.setProperty('--deal-hex', z.deal.scoreColor);
+  }
+  const fillEl = document.getElementById('arena-zone-fill');
+  if (fillEl) {
+    fillEl.textContent = `${z.fillPct}%`;
+    fillEl.style.color = z.deal.statusColor;
+  }
+  const revEl = document.getElementById('arena-zone-rev');
+  if (revEl) revEl.textContent = `$${fmt(z.revenue)}`;
+  const soldEl = document.getElementById('arena-zone-sold');
+  if (soldEl) soldEl.textContent = z.sold.toLocaleString('en-US');
+
+  const attEl = document.getElementById('arena-total-att');
+  if (attEl) {
+    attEl.textContent = `${m.attendancePct.toFixed(0)}%`;
+    attEl.style.color = m.atmosphereColor;
+  }
+  const totRevEl = document.getElementById('arena-total-rev');
+  if (totRevEl) totRevEl.textContent = `$${fmt(m.grossRevenue)}`;
+  const boostEl = document.getElementById('arena-home-boost');
+  if (boostEl) {
+    boostEl.textContent = m.homeOvrBoost > 0 ? `+${m.homeOvrBoost.toFixed(1)}` : '0.0';
+    boostEl.style.color = m.homeOvrBoost >= 1.5 ? 'var(--lime)' : (m.homeOvrBoost <= 0 ? 'var(--red)' : 'var(--sky)');
+  }
+}
+
 function bindEvents() {
-  document.getElementById('app').addEventListener('click', (e) => {
+  const appEl = document.getElementById('app');
+
+  appEl.addEventListener('click', (e) => {
     const drawerBg = document.getElementById('drawer-bg');
     if (drawerBg && e.target === drawerBg) {
       closeNavDrawer();
@@ -765,7 +863,16 @@ function bindEvents() {
     if (btn) handleAction(btn);
   });
 
-  document.getElementById('app').addEventListener('change', (e) => {
+  appEl.addEventListener('input', (e) => {
+    if (!state) return;
+    if (e.target.dataset && e.target.dataset.action === 'arena-slide-price') {
+      const zoneId = e.target.dataset.zone;
+      const res = setArenaZonePrice(state, zoneId, Number(e.target.value));
+      if (res.ok) updateArenaLiveReadouts(zoneId);
+    }
+  });
+
+  appEl.addEventListener('change', (e) => {
     const action = e.target.dataset.action;
     if (action === 'set-trade-partner') {
       ui.tradeDraft.targetTeamId = e.target.value;
@@ -775,6 +882,10 @@ function bindEvents() {
     } else if (action === 'set-duo-partner') {
       ui.duoPartnerId = e.target.value;
       renderAll();
+    } else if (action === 'arena-slide-price' && state) {
+      const zoneId = e.target.dataset.zone;
+      const res = setArenaZonePrice(state, zoneId, Number(e.target.value));
+      if (res.ok) commitAndRender();
     }
   });
 
@@ -803,6 +914,9 @@ function bindEvents() {
     if (e.key === 'Escape') {
       if (ui.drawerOpen) closeNavDrawer();
       closeModal();
+    } else if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.dataset && e.target.dataset.action === 'select-arena-zone') {
+      e.preventDefault();
+      handleAction(e.target);
     }
   });
 }

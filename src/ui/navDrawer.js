@@ -24,11 +24,17 @@ import {
 import { getDuoWorkoutCost, MAX_TRADES_PER_SEASON } from '../engine/tradeEngine.js';
 import { getChemistryProfile } from '../engine/chemistryRivalry.js';
 import { isPlayerInjured, getLeagueInjuryReport } from '../engine/injuryEngine.js';
+import {
+  evaluateArenaMetrics,
+  canControlArenaPricing,
+  ARENA_RIGHTS_MIN_OVR,
+  ARENA_RIGHTS_COST
+} from '../engine/arenaEngine.js';
 import { icon, ATTR_COLORS } from './icons.js';
 
 /**
  * Data-driven Navigation Registry.
- * Upcoming modules (e.g. Arena, Scouting & Draft, Transactions) can be added here
+ * Upcoming modules (e.g. Scouting & Draft, Transactions) can be added here
  * with zero boilerplate and zero dead buttons.
  */
 export const NAV_SECTIONS = [
@@ -100,6 +106,22 @@ export const NAV_SECTIONS = [
         nested: true,
         crumb: ['Front Office', 'Rotation & Tactics'],
         getBadge: (s) => ({ text: `OVR ${Math.round(getTeamOVR(s, getMyTeam(s)))}`, tone: 'blue' })
+      },
+      {
+        id: 'fo-arena',
+        label: 'Arena & Ticketing',
+        icon: 'arena',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['Front Office', 'Arena & Ticketing'],
+        getBadge: (s) => {
+          const m = evaluateArenaMetrics(s, { contextMode: 'live' });
+          const pct = Math.round(m.attendancePct);
+          return {
+            text: `${pct}% Fill`,
+            tone: pct >= 90 ? 'green' : (pct >= 70 ? 'accent' : 'red')
+          };
+        }
       },
       {
         id: 'fo-injuries',
@@ -238,7 +260,8 @@ export function hasDrawerActionReady(state) {
   const canDrop = b.unlocked && !b.activeDrop && (b.dropCooldown || 0) <= 0 &&
     (b.dropsThisSeason || 0) < MAX_DROPS_PER_SEASON &&
     BRAND_DROPS.some((d) => state.cash >= d.launchCost && state.fans >= d.reqFans);
-  return canDuo || hasOffer || canUp || canDrop || isPlayerInjured(state.player);
+  const canBuyArena = !canControlArenaPricing(state) && getPlayerOVR(state) >= ARENA_RIGHTS_MIN_OVR && state.cash >= ARENA_RIGHTS_COST;
+  return canDuo || hasOffer || canUp || canDrop || canBuyArena || isPlayerInjured(state.player);
 }
 
 export function renderNavDrawer(state, ui) {
@@ -322,7 +345,7 @@ export function renderSystemSettingsView(state) {
     <div class="card hero-card">
       <div class="card-header">
         <span class="card-title">${icon('settings', 13)} Dynasty & Career Profile</span>
-        <span class="pill sm lime">v4.7</span>
+        <span class="pill sm lime">v4.8</span>
       </div>
       <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">
         ${escapeHtml(p.name)} #${escapeHtml(p.jersey)} ${nat.flag}

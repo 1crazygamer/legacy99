@@ -27,6 +27,11 @@ import {
   processTeamAIInjuries,
   processOffseasonRecovery
 } from './injuryEngine.js';
+import {
+  createInitialArenaState,
+  recordFranchiseChampionshipBanner,
+  resetSeasonArenaCounters
+} from './arenaEngine.js';
 
 export const ALL_STAR_GAME_DAY = 45;
 
@@ -87,6 +92,7 @@ export function createInitialState(cfg) {
       activeDrop: null, totalSoldOut: 0, totalRevenue: 0,
       dropsThisSeason: 0, dropCooldown: 0
     },
+    arena: createInitialArenaState(),
     staff: { coach: 1, analytics: 1, medical: 1 },
     tradesThisSeason: 0,
     duoWorkoutCooldown: 0,
@@ -586,7 +592,8 @@ function playSinglePlayInMatch(state, match, label, hooks) {
     const box = simulateDetailedBoxScore(state, tA, tB, uSide, {
       label,
       type: 'playin',
-      isPlayIn: true
+      isPlayIn: true,
+      homeSide: 'A'
     });
     match.scoreA = box.a.score;
     match.scoreB = box.b.score;
@@ -771,6 +778,7 @@ export function simPlayoffStep(state, mode, hooks) {
 
       if (champId === state.player.teamId) {
         state.player.careerStats.rings++;
+        recordFranchiseChampionshipBanner(state, champTeam.id, state.seasonYear);
         state.cash += 1200000;
         state.fans += 350000;
         userResult = 'NBA Champion';
@@ -1362,6 +1370,7 @@ export function startNextSeason(state, hooks) {
 
   // Summer medical rehab across user + all 30 NBA rosters (45G equivalent recovery)
   processOffseasonRecovery(state);
+  resetSeasonArenaCounters(state);
 
   applyOffseasonCoreChemistry(state, switchedTeams);
   state.nextOpponentId = pickNextOpponentId(state);
