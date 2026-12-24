@@ -3736,3 +3736,493 @@ textarea:focus-visible {
 
 
 
+
+/* ================================================================
+   v6.0: RETIREMENT CEREMONY, COACH MODE, HEIR CREATOR & RECORDS
+   ================================================================ */
+
+.ovr-num.coach-ovr {
+  color: var(--sky);
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+
+.retire-reminder-card {
+  background: linear-gradient(155deg, rgba(255, 214, 10, 0.14), rgba(28, 28, 30, 0.96) 58%);
+  box-shadow: inset 0 1px 0 rgba(255, 214, 10, 0.34);
+}
+
+.legacy-quick-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.legacy-quick-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 11px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  text-align: left;
+  min-width: 0;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.legacy-quick-btn:active {
+  transform: scale(0.97);
+}
+.legacy-quick-btn.records .lqb-icon {
+  color: var(--gold);
+  background: rgba(255, 214, 10, 0.14);
+}
+.legacy-quick-btn.retire .lqb-icon {
+  color: var(--sky);
+  background: rgba(56, 189, 248, 0.14);
+}
+.legacy-quick-btn.retire.ready {
+  background: linear-gradient(145deg, rgba(255, 214, 10, 0.13), var(--surface) 62%);
+  border-color: rgba(255, 214, 10, 0.32);
+}
+.legacy-quick-btn.retire.ready .lqb-icon {
+  color: var(--gold);
+  background: rgba(255, 214, 10, 0.2);
+}
+.lqb-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.lqb-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.lqb-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lqb-sub {
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+/* Retirement Ceremony */
+.ceremony-hero {
+  background: linear-gradient(160deg, rgba(255, 214, 10, 0.13), var(--surface) 52%);
+  box-shadow: inset 0 1px 0 rgba(255, 214, 10, 0.28);
+}
+.ceremony-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ceremony-jersey-badge {
+  width: 58px;
+  height: 64px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(var(--team-rgb, 255, 214, 10), 0.28), rgba(20, 20, 24, 0.9));
+  border: 1px solid rgba(var(--team-rgb, 255, 214, 10), 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cjb-num {
+  font-family: var(--font-rounded);
+  font-size: 20px;
+  font-weight: 900;
+  color: #FFFFFF;
+  line-height: 1;
+}
+.cjb-team {
+  font-size: 9.5px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  margin-top: 3px;
+}
+.ceremony-name {
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  color: #FFFFFF;
+  line-height: 1.15;
+}
+.ceremony-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.ceremony-rafters-strip {
+  margin-top: 12px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 0.5px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ceremony-rafters-strip.eligible {
+  background: rgba(255, 214, 10, 0.09);
+  border-color: rgba(255, 214, 10, 0.34);
+}
+.crs-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.path-card.path-coach {
+  background: linear-gradient(155deg, rgba(56, 189, 248, 0.11), var(--surface) 58%);
+  box-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.28);
+}
+.path-card.path-heir {
+  background: linear-gradient(155deg, rgba(166, 255, 0, 0.10), var(--surface) 58%);
+  box-shadow: inset 0 1px 0 rgba(166, 255, 0, 0.28);
+}
+.path-perks-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.path-perk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sky);
+}
+.path-perk.lime {
+  color: var(--lime);
+}
+
+/* Coach Tactical Scheme Grid */
+.scheme-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.scheme-tile {
+  text-align: left;
+  padding: 11px 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.scheme-tile:active {
+  transform: scale(0.97);
+}
+.scheme-tile.active {
+  background: rgba(var(--sc-rgb, 56, 189, 248), 0.15);
+  border-color: var(--sc-hex, #38BDF8);
+  box-shadow: 0 0 18px rgba(var(--sc-rgb, 56, 189, 248), 0.18);
+}
+.scheme-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.scheme-name {
+  font-size: 12.5px;
+  font-weight: 850;
+  color: #FFFFFF;
+}
+.scheme-tile.active .scheme-name {
+  color: var(--sc-hex, #38BDF8);
+}
+.scheme-active-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sc-hex, #38BDF8);
+  box-shadow: 0 0 8px var(--sc-hex, #38BDF8);
+  flex-shrink: 0;
+}
+.scheme-buffs {
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--text-2);
+  line-height: 1.3;
+}
+.scheme-tag {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+/* Next-Gen Heir Creator */
+.heir-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+.heir-badge-opt {
+  padding: 9px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.14s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.heir-badge-opt:active {
+  transform: scale(0.96);
+}
+.heir-badge-opt.active {
+  background: rgba(255, 214, 10, 0.12);
+  border-color: var(--gold);
+  box-shadow: 0 0 16px rgba(255, 214, 10, 0.18);
+}
+.hbo-name {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+  text-align: center;
+  line-height: 1.15;
+}
+.hbo-cat {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.heir-attr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+.step-mini-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.step-mini-btn.plus {
+  background: rgba(166, 255, 0, 0.18);
+  color: var(--lime);
+}
+.step-mini-btn:disabled {
+  opacity: 0.32;
+}
+
+.shield-tile.legacy-dna {
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 10, 0.48);
+}
+
+/* Dynamic NBA All-Time Records Leaderboard */
+.records-cat-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.records-cat-pill {
+  padding: 9px 4px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  text-align: center;
+  transition: transform 0.13s ease, background 0.14s ease, color 0.14s ease;
+}
+.records-cat-pill:active {
+  transform: scale(0.95);
+}
+.records-cat-pill.active {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: var(--rc-hex, var(--lime));
+  color: var(--rc-hex, var(--lime));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.records-chase-bar {
+  padding-top: 10px;
+  border-top: 0.5px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.record-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 0.5px solid rgba(255, 255, 255, 0.05);
+}
+.record-row.family {
+  background: rgba(166, 255, 0, 0.08);
+  border-color: rgba(166, 255, 0, 0.3);
+}
+.record-row.family.current {
+  background: linear-gradient(135deg, rgba(166, 255, 0, 0.14), rgba(48, 209, 88, 0.08));
+  border-color: rgba(166, 255, 0, 0.48);
+}
+.record-rank {
+  min-width: 30px;
+  font-family: var(--font-rounded);
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--muted);
+  text-align: center;
+}
+.record-rank.gold { color: var(--gold); font-size: 14.5px; }
+.record-rank.silver { color: #E2E8F0; }
+.record-rank.bronze { color: #E8A86C; }
+.record-info {
+  flex: 1;
+  min-width: 0;
+}
+.record-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #FFFFFF;
+  flex-wrap: wrap;
+}
+.record-sub {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.record-val {
+  font-family: var(--font-rounded);
+  font-size: 15px;
+  font-weight: 900;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Family Dynasty Tree Timeline */
+.dynasty-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.dyn-node {
+  display: flex;
+  gap: 10px;
+}
+.dyn-spine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 16px;
+  flex-shrink: 0;
+  padding-top: 5px;
+}
+.dyn-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(255, 214, 10, 0.55);
+  flex-shrink: 0;
+}
+.dyn-node.active .dyn-dot {
+  background: var(--lime);
+  box-shadow: 0 0 12px rgba(166, 255, 0, 0.7);
+}
+.dyn-line {
+  width: 2px;
+  flex: 1;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 4px 0;
+}
+.dyn-node:last-child .dyn-line {
+  display: none;
+}
+.dyn-body {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 11px;
+  margin-bottom: 10px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+}
+.dyn-node:last-child .dyn-body {
+  margin-bottom: 0;
+}
+.dyn-node.active .dyn-body {
+  background: rgba(166, 255, 0, 0.07);
+  border-color: rgba(166, 255, 0, 0.3);
+}
+.dyn-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dyn-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  font-weight: 850;
+  color: #FFFFFF;
+}
+.dyn-meta {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.dyn-stats-row {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 0.5px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}

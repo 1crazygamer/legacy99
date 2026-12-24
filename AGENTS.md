@@ -22,24 +22,26 @@ legacy99/
     │   ├── fiba.js            # 12 FIBA national teams, event calendar & national roster builder
     │   └── nbaRosters.js      # 30-team NBA seed (390 real 2026-27 players), 2K POT/salary curves, 3-yr draft picks
     ├── engine/
-    │   ├── arenaEngine.js     # 30 NBA arenas, 5 seating tiers, SeatGeek Deal Scores, dynamic demand & Home-Court Advantage
+    │   ├── arenaEngine.js     # 30 NBA arenas, 5 seating tiers, SeatGeek Deal Scores, dynamic demand, rafters & retired jerseys
     │   ├── chemistryRivalry.js # 5-tier Team Chemistry engine (OVR/FG%/APG/TOV/4Q clutch/Duo) & Organic Franchise Rivalries
     │   ├── draftScoutingEngine.js # 60-prospect annual Draft Class, Lv.0-3 Scouting, NBA Lottery & Interactive Draft Room
+    │   ├── dynastyEngine.js   # Retirement Ceremony, Path A (Head Coach & GM Mode + 4 Tactical Schemes), Path B (Next-Gen Heirs) & Dynamic NBA All-Time Records
     │   ├── freeAgencyEngine.js # AI contract yearsLeft, FA Pool, smart AI signings, AI trades, GM FA pitching & Transactions ledger
     │   ├── injuryEngine.js    # Realistic NBA Injury System (4 tiers, Bio-Lab medical bonus, Play Through Pain, DNP recovery)
-    │   ├── simEngine.js       # Rotation builder, possession-budget detailed box scores, fast AI-vs-AI sim
+    │   ├── simEngine.js       # Rotation builder (player & coach Starting 5), possession-budget detailed box scores, fast AI-vs-AI sim
     │   ├── seasonFlow.js      # Regular season, All-Star Weekend, Play-In, Playoffs, FIBA, Draft & Cap/Apron offseason
     │   ├── tradeEngine.js     # Player & draft pick valuation (with injury discount), Cap/Apron trades, Duo Workout
-    │   └── storage.js         # localStorage autosave, v3->v4 migration, JSON/base64 export & import
+    │   └── storage.js         # localStorage autosave, v3->v6 migration, JSON/base64 export & import
     └── ui/
         ├── icons.js           # SF-Symbol SVG icon kit, 30-team OLED glow palette, 2K27 shields & injury badges
         ├── creator.js         # Prospect Creator with position-locked archetypes & 2K27 color-coded bars
-        ├── careerView.js      # Career tab: Regular, Injury Recovery Card, All-Star, Play-In, Playoffs, FIBA, Draft/FA/Recap
+        ├── careerView.js      # Career tab: Regular, Injury Recovery Card, Coach Dashboard delegation, All-Star, Play-In, Playoffs, FIBA, Draft/FA/Recap
         ├── leagueView.js      # League views: Standings/Bracket (nicknames + team dots), Rivalries, Roster, Injuries, MVP, Office
-        ├── arenaView.js       # SeatGeek-style top-down SVG Arena Bowl, floating price pins, rafters & Deal Score controls
+        ├── arenaView.js       # SeatGeek-style top-down SVG Arena Bowl, floating price pins, rafters/retired jerseys & Deal Score controls
         ├── draftScoutingView.js # In-Season Scouting Hub (Mock Board + Lv.0-3 Reports) & Interactive Offseason Draft Room
+        ├── dynastyView.js     # Retirement Ceremony, Head Coach & GM Dashboard, Next-Gen Heir Creator, Family Dynasty Tree & NBA All-Time Records
         ├── transactionsView.js # Offseason Moves & Transactions Hub (Top 10 Moves / My Team Moves) + Sign Free Agents card
-        ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/rivalries/history
+        ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/dynasty tree/rivalries/history
         ├── navDrawer.js       # Single-source-of-truth Liquid Glass menu hub (Player/League/Office/Business/System) & minimal headers
         └── modals.js          # iOS bottom sheets: Chemistry Breakdown, Box Score (with DNP footer), Team Inspector, Badges, Backup
 ```

@@ -178,7 +178,9 @@ export function openBadgeDetailModal(state, badgeId) {
   if (!badge) return;
 
   const attrs = state.player.attrs;
-  const tier = getBadgeTier(badge, attrs);
+  const inheritedId = state.player.inheritedBadgeId || null;
+  const isInherited = inheritedId === badge.id;
+  const tier = getBadgeTier(badge, attrs, inheritedId);
   const catMeta = BADGE_CATEGORIES.find((c) => c.key === badge.cat) || BADGE_CATEGORIES[0];
   const a1Meta = ATTR_COLORS[badge.attr] || { short: badge.attr.toUpperCase(), hex: '#FFFFFF' };
   const a2Meta = badge.attr2 ? (ATTR_COLORS[badge.attr2] || { short: badge.attr2.toUpperCase(), hex: '#FFFFFF' }) : null;
@@ -234,8 +236,10 @@ export function openBadgeDetailModal(state, badgeId) {
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
           <span class="pill sm" style="background:rgba(${catMeta.rgb},0.18);color:${catMeta.hex}">${escapeHtml(catMeta.label)}</span>
           <span class="tier-tag t${tier}">${TIER_NAMES[tier]}</span>
+          ${isInherited ? `<span class="pill sm gold">LEGACY DNA</span>` : ''}
         </div>
         <div style="font-size:13px;color:var(--text-2);line-height:1.4">${escapeHtml(badge.desc)}</div>
+        ${isInherited ? `<div style="font-size:11px;color:var(--gold);margin-top:4px;font-weight:700">Inherited Signature Badge — Guaranteed Silver Tier Floor</div>` : ''}
       </div>
     </div>
 

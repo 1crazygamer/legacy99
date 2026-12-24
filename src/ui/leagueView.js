@@ -35,8 +35,13 @@ import {
 } from '../engine/injuryEngine.js';
 import { icon, renderInjuryBadge, getTeamTheme } from './icons.js';
 import { renderTransactionsHub, renderSignFreeAgentsCard } from './transactionsView.js';
+import { isCoachMode, getCoachScheme } from '../engine/dynastyEngine.js';
+import { renderCoachSchemeSelectorCard, renderCoachLineupCard, renderCoachDevLabCard } from './dynastyView.js';
 
 export function renderDuoWorkoutCard(state, ui) {
+  if (isCoachMode(state)) {
+    return renderCoachDevLabCard(state, ui);
+  }
   const mt = getMyTeam(state);
   const partnerId = mt.roster.some((p) => p.id === ui.duoPartnerId)
     ? ui.duoPartnerId
@@ -283,26 +288,29 @@ export function renderTradeMachineCard(state, ui) {
 export function renderRosterCard(state) {
   const mt = getMyTeam(state);
   const pay = getTeamPayroll(state, mt);
+  const coachMode = isCoachMode(state);
   const { role, mpg } = getPlayerRoleAndMinutes(state);
-  const userInj = isPlayerInjured(state.player) ? state.player.injury : null;
-  const userSitting = isUserSittingOut(state);
-  const aiRotationSlots = userSitting ? 10 : 9;
+  const userInj = !coachMode && isPlayerInjured(state.player) ? state.player.injury : null;
+  const userSitting = !coachMode && isUserSittingOut(state);
+  const aiRotationSlots = (coachMode || userSitting) ? 10 : 9;
+  const totalMen = coachMode ? mt.roster.length : mt.roster.length + 1;
   let healthySlot = 0;
 
   return `
     <div class="card">
       <div class="card-header">
-        <span class="card-title">${escapeHtml(mt.city)} ${escapeHtml(mt.name)} (${mt.roster.length + 1} Men)</span>
+        <span class="card-title">${escapeHtml(mt.city)} ${escapeHtml(mt.name)} (${totalMen} Men)</span>
         <span class="pill sm ${pay > SECOND_APRON ? 'red' : (pay > LUXURY_TAX ? 'accent' : 'green')}">Payroll $${fmt(pay)}</span>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
         <span style="font-size:11px;color:var(--muted)">Cap $${fmt(SALARY_CAP)} • Tax $${fmt(LUXURY_TAX)} • Apron $${fmt(SECOND_APRON)}</span>
-        <button type="button" class="pill sm blue" data-action="nav-route" data-route="player-duo">${icon('users', 11)} Duo Workout</button>
+        <button type="button" class="pill sm blue" data-action="nav-route" data-route="player-duo">${icon('users', 11)} ${coachMode ? 'Team Dev' : 'Duo Workout'}</button>
       </div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px">
         ${(mt.picks || []).map((pk) => `<span class="pill sm">${icon('ticket', 11)} ${escapeHtml(formatPickLabel(pk, mt.id))}</span>`).join('')}
       </div>
       <div class="item-list">
+        ${!coachMode ? `
         <div class="row-item highlight">
           <div class="row-info">
             <div class="row-title">
@@ -313,7 +321,7 @@ export function renderRosterCard(state) {
             <div class="row-desc">${state.player.pos} • Age ${state.player.age} • ${userSitting ? `DNP – ${escapeHtml(userInj.name)}` : `${role} (${mpg} MPG)`} • $${fmt(state.player.contract.annual)}/yr</div>
           </div>
           <span class="ovr-chip">${getPlayerOVR(state)}</span>
-        </div>
+        </div>` : ''}
         ${mt.roster.map((p) => {
           const injured = isPlayerInjured(p);
           const slot = injured ? 99 : healthySlot++;
@@ -335,7 +343,7 @@ export function renderRosterCard(state) {
     </div>`;
 }
 
-export function renderRivalriesCard(state, myTeamOnly = true) {
+export function renderRivalriesCard(state, myTeamOnly = false) {
   const myId = state.player.teamId;
   const list = getActiveRivalries(state, myTeamOnly ? myId : null);
   const title = myTeamOnly ? 'Franchise Rivalries' : 'Career Franchise Rivalries';
@@ -394,20 +402,25 @@ export function renderRivalriesCard(state, myTeamOnly = true) {
 
 export function renderRotationTacticsView(state) {
   const mt = getMyTeam(state);
+  const coachMode = isCoachMode(state);
   const { role, mpg } = getPlayerRoleAndMinutes(state);
   const coachLvl = state.staff.coach || 1;
   const teamOvr = Math.round(getTeamOVR(state, mt));
   const chem = getChemistryProfile(state.chemistry);
-  const activeCount = Math.min(10, mt.roster.length + 1);
+  const totalMen = coachMode ? mt.roster.length : mt.roster.length + 1;
+  const activeCount = Math.min(10, totalMen);
+  const activeScheme = coachMode ? getCoachScheme(state) : null;
 
   const tacticsCard = `
     <div class="card hero-card">
       <div class="card-header">
-        <span class="card-title">${icon('tactics', 13)} Coaching & Rotation System</span>
-        <span class="pill sm blue">Coach Lv.${coachLvl}/${MAX_STAFF_LEVEL}</span>
+        <span class="card-title">${icon('tactics', 13)} Coaching &amp; Rotation System</span>
+        <span class="pill sm blue">${coachMode ? escapeHtml(activeScheme.shortName) : `Coach Lv.${coachLvl}/${MAX_STAFF_LEVEL}`}</span>
       </div>
       <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:12px">
-        Active 10-man NBA game rotation allocates <b style="color:#FFFFFF">240 total minutes</b> with your player locked into the rotation. Tap Chemistry to inspect active OVR, FG%, APG, and 4Q clutch modifiers.
+        ${coachMode
+          ? 'As Head Coach &amp; GM, select your active Tactical Scheme and customize your Starting 5 below. All 10 rotation players share exactly <b style="color:#FFFFFF">240 game minutes</b>.'
+          : 'Active 10-man NBA game rotation allocates <b style="color:#FFFFFF">240 total minutes</b> with your player locked into the rotation. Tap Chemistry to inspect active OVR, FG%, APG, and 4Q clutch modifiers.'}
       </div>
       <div class="fitness-grid-4" style="margin-top:0;margin-bottom:12px">
         <div class="fitness-metric center">
@@ -419,12 +432,12 @@ export function renderRotationTacticsView(state) {
           <span class="fm-val" style="color:${chem.hex}">${chem.rounded}%</span>
         </button>
         <div class="fitness-metric center">
-          <span class="fm-label">YOUR MPG</span>
-          <span class="fm-val amber">${mpg}</span>
+          <span class="fm-label">${coachMode ? 'SCHEME' : 'YOUR MPG'}</span>
+          <span class="fm-val ${coachMode ? 'sm sky' : 'amber'}" style="${coachMode ? 'padding-top:4px;font-size:13px' : ''}">${coachMode ? escapeHtml(activeScheme.shortName) : mpg}</span>
         </div>
         <div class="fitness-metric center">
           <span class="fm-label">ROTATION</span>
-          <span class="fm-val">${activeCount}/${mt.roster.length + 1}</span>
+          <span class="fm-val">${activeCount}/${totalMen}</span>
         </div>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:0.5px solid var(--hairline)">
@@ -438,6 +451,9 @@ export function renderRotationTacticsView(state) {
       </div>
     </div>`;
 
+  if (coachMode) {
+    return tacticsCard + renderCoachSchemeSelectorCard(state) + renderCoachLineupCard(state);
+  }
   return tacticsCard + renderRosterCard(state);
 }
 

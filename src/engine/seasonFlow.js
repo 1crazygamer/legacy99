@@ -47,6 +47,13 @@ import {
   initOffseasonDraftRoom,
   simRemainingDraftPicks
 } from './draftScoutingEngine.js';
+import {
+  ensureDynastyAndRecordsState,
+  isCoachMode,
+  getCoachScheme,
+  generateCoachingOffers,
+  updateAllTimeRecordsForSeason
+} from './dynastyEngine.js';
 
 export const ALL_STAR_GAME_DAY = 45;
 
@@ -55,6 +62,8 @@ export function createInitialState(cfg) {
   const team = league.find((t) => t.id === cfg.teamId) || league[0];
   const initialState = {
     version: 4,
+    mode: 'player',
+    coach: null,
     player: {
       name: cfg.name,
       jersey: cfg.jersey,
@@ -63,6 +72,9 @@ export function createInitialState(cfg) {
       archetype: cfg.archetype,
       age: 19,
       attrs: { ...cfg.attrs },
+      peakOvr: 0,
+      legacyCapBonus: 0,
+      inheritedBadgeId: null,
       skillProgress: { shooting: 0, finishing: 0, playmaking: 0, perimDef: 0, intDef: 0, athleticism: 0 },
       teamId: team.id,
       contract: { annual: 3400000, yearsLeft: 2, role: 'Rookie Scale' },
@@ -118,6 +130,8 @@ export function createInitialState(cfg) {
     mleUsedThisSeason: false,
     lastTransactionsYear: 2027,
     scouting: null,
+    dynasty: null,
+    records: null,
     realRostersSynced: true,
     capRebalancedV42: true,
     dynamicSponsorsV44: true,
@@ -126,9 +140,10 @@ export function createInitialState(cfg) {
     lastActive: Date.now()
   };
 
-  // Seed upcoming opponent, annual 60-prospect Draft Class & 1 momentary rookie endorsement pitch
+  // Seed upcoming opponent, annual 60-prospect Draft Class, Dynasty/All-Time Records & 1 momentary rookie pitch
   ensureNextOpponent(initialState);
   resetSeasonDraftClass(initialState);
+  ensureDynastyAndRecordsState(initialState);
   spawnSponsorOffer(initialState, 'Rookie Draft Buzz');
   return initialState;
 }
@@ -165,7 +180,7 @@ export function getAllMVPCandidates(state) {
 
   const u = state.player;
   const mt = getMyTeam(state);
-  if (u.seasonStats.gp > 0) {
+  if (!isCoachMode(state) && u.seasonStats.gp > 0) {
     const ppg = u.seasonStats.pts / u.seasonStats.gp;
     const rpg = u.seasonStats.reb / u.seasonStats.gp;
     const apg = u.seasonStats.ast / u.seasonStats.gp;
@@ -217,8 +232,10 @@ export function simOneLeagueDay(state, hooks) {
   applyBoxToSeasonStats(tUserB, box.b.lines, true);
   const uLine = recordUserFromBox(state, box, hooks.addNews, hooks.toast);
 
-  // Process user & AI injuries for this matchup
-  processUserInjuryAfterGame(state, uLine ? uLine.min : 0, false, hooks);
+  // Process user & AI injuries for this matchup (skip user injury rolls in Coach Mode)
+  if (!isCoachMode(state)) {
+    processUserInjuryAfterGame(state, uLine ? uLine.min : 0, false, hooks);
+  }
   processTeamAIInjuries(state, tUserA, false, hooks);
   processTeamAIInjuries(state, tUserB, false, hooks);
 
@@ -394,7 +411,7 @@ function buildConferenceAllStars(state, conf) {
 
   const mt = getMyTeam(state);
   const u = state.player;
-  if (mt.conf === conf && u.seasonStats.gp > 0) {
+  if (!isCoachMode(state) && mt.conf === conf && u.seasonStats.gp > 0) {
     const g = u.seasonStats.gp;
     const ppg = u.seasonStats.pts / g;
     const rpg = u.seasonStats.reb / g;
@@ -528,54 +545,69 @@ export function enterPostseason(state, hooks) {
   const west = getConfStandings(state, 'West');
   const mvpBoard = getAllMVPCandidates(state);
   const mvp = mvpBoard[0];
-  const userRank = mvpBoard.findIndex((x) => x.isUser) + 1;
-  const ppg = state.player.seasonStats.pts / Math.max(1, state.player.seasonStats.gp);
+  const myTeam = getMyTeam(state);
+  const mySeed = (myTeam.conf === 'East' ? east : west).findIndex((t) => t.id === myTeam.id) + 1;
 
   const awardsWon = [];
-  if (mvp && mvp.isUser) {
-    state.player.careerStats.mvps++;
-    state.cash += 500000;
-    state.fans += 120000;
-    awardsWon.push('NBA MVP');
-  }
-  if (userRank > 0 && userRank <= 15) {
-    state.player.careerStats.allNba++;
-    awardsWon.push('All-NBA');
-  }
-  if (state.allStar && state.allStar.userSelected) {
-    awardsWon.push('All-Star');
-  }
-  if (state.allStar && state.allStar.userWonMvp) {
-    awardsWon.push('All-Star MVP');
-  }
-  if (state.seasonNum === 1) {
-    // True Rookie of the Year race: rank user against all league rookies (age <= 20)
-    const rookies = [];
-    state.league.forEach((t) => {
-      const winPct = t.w / Math.max(1, t.w + t.l);
-      t.roster.forEach((p) => {
-        if (p.age <= 20 && p.gp > 0) {
-          const rPpg = p.pts / p.gp;
-          const rRpg = p.reb / p.gp;
-          const rApg = p.ast / p.gp;
-          rookies.push({ isUser: false, score: rPpg + rRpg * 0.55 + rApg * 0.75 + winPct * 6 });
-        }
+  if (isCoachMode(state)) {
+    // Evaluate NBA Coach of the Year for Head Coach & GM Mode
+    const wonCoty = myTeam.w >= 54 || mySeed === 1 || (myTeam.w >= 48 && mySeed <= 2);
+    if (wonCoty) {
+      state.coach.stats.coty = (state.coach.stats.coty || 0) + 1;
+      state.cash += 350000;
+      state.fans += 100000;
+      awardsWon.push('Coach of the Year');
+      hooks.addNews(`Coach ${state.player.name} named ${state.seasonYear} NBA Coach of the Year (${myTeam.w}-${myTeam.l})!`);
+    }
+  } else {
+    const userRank = mvpBoard.findIndex((x) => x.isUser) + 1;
+    if (mvp && mvp.isUser) {
+      state.player.careerStats.mvps++;
+      state.cash += 500000;
+      state.fans += 120000;
+      awardsWon.push('NBA MVP');
+    }
+    if (userRank > 0 && userRank <= 15) {
+      state.player.careerStats.allNba++;
+      awardsWon.push('All-NBA');
+    }
+    if (state.allStar && state.allStar.userSelected) {
+      awardsWon.push('All-Star');
+    }
+    if (state.allStar && state.allStar.userWonMvp) {
+      awardsWon.push('All-Star MVP');
+    }
+    if (state.seasonNum === 1) {
+      // True Rookie of the Year race: rank user against all league rookies (age <= 20)
+      const rookies = [];
+      state.league.forEach((t) => {
+        const winPct = t.w / Math.max(1, t.w + t.l);
+        t.roster.forEach((p) => {
+          if (p.age <= 20 && p.gp > 0) {
+            const rPpg = p.pts / p.gp;
+            const rRpg = p.reb / p.gp;
+            const rApg = p.ast / p.gp;
+            rookies.push({ isUser: false, score: rPpg + rRpg * 0.55 + rApg * 0.75 + winPct * 6 });
+          }
+        });
       });
-    });
-    const mt = getMyTeam(state);
-    const uStats = state.player.seasonStats;
-    const uGp = Math.max(1, uStats.gp);
-    const uWinPct = mt.w / Math.max(1, mt.w + mt.l);
-    rookies.push({
-      isUser: true,
-      score: (uStats.pts / uGp) + (uStats.reb / uGp) * 0.55 + (uStats.ast / uGp) * 0.75 + uWinPct * 6
-    });
-    rookies.sort((a, b) => b.score - a.score);
-    if (rookies[0] && rookies[0].isUser) {
-      state.player.careerStats.roty++;
-      awardsWon.push('ROTY');
+      const uStats = state.player.seasonStats;
+      const uGp = Math.max(1, uStats.gp);
+      const uWinPct = myTeam.w / Math.max(1, myTeam.w + myTeam.l);
+      rookies.push({
+        isUser: true,
+        score: (uStats.pts / uGp) + (uStats.reb / uGp) * 0.55 + (uStats.ast / uGp) * 0.75 + uWinPct * 6
+      });
+      rookies.sort((a, b) => b.score - a.score);
+      if (rookies[0] && rookies[0].isUser) {
+        state.player.careerStats.roty++;
+        awardsWon.push('ROTY');
+      }
     }
   }
+
+  // Update Dynamic NBA All-Time Records Leaderboard with completed regular season stats & MVP winner
+  updateAllTimeRecordsForSeason(state, hooks, { mvpPlayer: mvp });
 
   const mkConfPlayIn = (conf, standings) => ({
     conf,
@@ -586,9 +618,6 @@ export function enterPostseason(state, hooks) {
     seed7: null,
     seed8: null
   });
-
-  const myTeam = getMyTeam(state);
-  const mySeed = (myTeam.conf === 'East' ? east : west).findIndex((t) => t.id === myTeam.id) + 1;
 
   state.phase = 'playin';
   state.playIn = {
@@ -605,7 +634,7 @@ export function enterPostseason(state, hooks) {
   } else if (mySeed <= 10) {
     hooks.toast(`Play-In Tournament! ${myTeam.name} enter as the #${mySeed} Seed.`);
   } else {
-    hooks.toast(`Missed Play-In (#${mySeed} Seed). Sim Play-In & Playoffs to reach Offseason & FIBA.`);
+    hooks.toast(`Missed Play-In (#${mySeed} Seed). Sim Play-In & Playoffs to reach Offseason.`);
   }
 }
 
@@ -630,7 +659,9 @@ function playSinglePlayInMatch(state, match, label, hooks) {
     match.winner = aWins ? tA.id : tB.id;
     match.loser = aWins ? tB.id : tA.id;
     const uLine = recordUserFromBox(state, box, hooks.addNews, hooks.toast);
-    processUserInjuryAfterGame(state, uLine ? uLine.min : 0, true, hooks);
+    if (!isCoachMode(state)) {
+      processUserInjuryAfterGame(state, uLine ? uLine.min : 0, true, hooks);
+    }
     processTeamAIInjuries(state, tA, true, hooks);
     processTeamAIInjuries(state, tB, true, hooks);
     advanceBrandPerGame(state, hooks.toast);
@@ -726,7 +757,7 @@ export function enterPlayoffsFromPlayIn(state, hooks) {
     spawnSponsorOffer(state, 'Playoff Spotlight', hooks);
     hooks.toast(`Playoffs Set! ${myTeam.name} enter Round 1 as the #${playoffSeed} Seed.`);
   } else {
-    hooks.toast(`Playoffs Set! Eliminated after Play-In — sim forward to Offseason & FIBA.`);
+    hooks.toast(`Playoffs Set! Eliminated after Play-In — sim forward to Offseason.`);
   }
 }
 
@@ -772,7 +803,9 @@ export function simPlayoffStep(state, mode, hooks) {
         }
 
         const uLine = recordUserFromBox(state, box, hooks.addNews, hooks.toast);
-        processUserInjuryAfterGame(state, uLine ? uLine.min : 0, true, hooks);
+        if (!isCoachMode(state)) {
+          processUserInjuryAfterGame(state, uLine ? uLine.min : 0, true, hooks);
+        }
         processTeamAIInjuries(state, tA, true, hooks);
         processTeamAIInjuries(state, tB, true, hooks);
         advanceBrandPerGame(state, hooks.toast);
@@ -805,30 +838,40 @@ export function simPlayoffStep(state, mode, hooks) {
       let userResult = state.playoffs.madePlayoffs ? 'Playoffs' : (state.playIn && state.playIn.mySeed <= 10 ? 'Play-In' : 'Missed Playoffs');
 
       if (champId === state.player.teamId) {
-        state.player.careerStats.rings++;
         recordFranchiseChampionshipBanner(state, champTeam.id, state.seasonYear);
         state.cash += 1200000;
         state.fans += 350000;
         userResult = 'NBA Champion';
 
-        // Determine actual Finals MVP from tracked Finals series box scores (not auto-awarded to user!)
         const finalists = Object.values(state.playoffs.finalsTotals || {}).sort((a, b) => b.score - a.score);
         const fmvp = finalists[0] || null;
-        if (fmvp && fmvp.isUser) {
-          state.player.careerStats.fmvps++;
-          state.playoffs.awardsWon.push('Finals MVP');
-          hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Finals! Finals MVP: ${state.player.name}.`);
-          hooks.toast(`NBA CHAMPIONS & FINALS MVP! ${champTeam.city} ${champTeam.name} win it all!`);
-        } else {
+        if (isCoachMode(state)) {
+          state.coach.stats.rings = (state.coach.stats.rings || 0) + 1;
           const fmvpName = fmvp ? fmvp.name : (champTeam.roster[0] ? champTeam.roster[0].name : 'Team Star');
-          hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Finals! Finals MVP: ${fmvpName}.`);
-          hooks.toast(`NBA CHAMPIONS! ${champTeam.city} ${champTeam.name} win the Finals (FMVP: ${fmvpName})`);
+          state.playoffs.awardsWon.push('Coach Ring');
+          hooks.addNews(`Coach ${state.player.name} led ${champTeam.city} ${champTeam.name} to the ${state.seasonYear} NBA Championship! Finals MVP: ${fmvpName}.`);
+          hooks.toast(`COACH CHAMPIONS! ${champTeam.city} ${champTeam.name} win it all (FMVP: ${fmvpName})!`);
+        } else {
+          state.player.careerStats.rings++;
+          if (fmvp && fmvp.isUser) {
+            state.player.careerStats.fmvps++;
+            state.playoffs.awardsWon.push('Finals MVP');
+            hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Finals! Finals MVP: ${state.player.name}.`);
+            hooks.toast(`NBA CHAMPIONS & FINALS MVP! ${champTeam.city} ${champTeam.name} win it all!`);
+          } else {
+            const fmvpName = fmvp ? fmvp.name : (champTeam.roster[0] ? champTeam.roster[0].name : 'Team Star');
+            hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Finals! Finals MVP: ${fmvpName}.`);
+            hooks.toast(`NBA CHAMPIONS! ${champTeam.city} ${champTeam.name} win the Finals (FMVP: ${fmvpName})`);
+          }
         }
       } else {
         hooks.addNews(`${champTeam.city} ${champTeam.name} won the ${state.seasonYear} NBA Finals.`);
         hooks.toast(`${champTeam.city} ${champTeam.name} win the ${state.seasonYear} Finals.`);
       }
-      enterOffseason(state, userResult, `${champTeam.city} ${champTeam.name}`);
+
+      // Update All-Time Rings Leaderboard for Championship roster & user
+      updateAllTimeRecordsForSeason(state, hooks, { skipAiAccumulation: true, champTeam });
+      enterOffseason(state, userResult, `${champTeam.city} ${champTeam.name}`, hooks);
       return true;
     }
 
@@ -924,10 +967,53 @@ export function generateContractOffers(state) {
   });
 }
 
-export function enterOffseason(state, userResult, champName) {
+export function enterOffseason(state, userResult, champName, hooks = {}) {
   const mt = getMyTeam(state);
   const u = state.player;
   const g = Math.max(1, u.seasonStats.gp);
+  const coachMode = isCoachMode(state);
+
+  if (coachMode) {
+    const scheme = getCoachScheme(state);
+    state.history.unshift({
+      year: `${state.seasonYear - 1}-${String(state.seasonYear).slice(2)}`,
+      team: mt.id,
+      record: `${mt.w}-${mt.l}`,
+      ovr: Math.round(getTeamOVR(state, mt)),
+      ppg: scheme.shortName,
+      rpg: `${state.coach.stats.wins}W`,
+      apg: `${state.coach.stats.rings}R`,
+      mode: 'coach',
+      scheme: scheme.shortName,
+      result: userResult
+    });
+
+    state.coach.stats.seasons = (state.coach.stats.seasons || 0) + 1;
+    state.coach.contract.yearsLeft = Math.max(0, (state.coach.contract.yearsLeft || 1) - 1);
+    const needsContract = state.coach.contract.yearsLeft <= 0;
+    const coachOffers = needsContract ? generateCoachingOffers(state) : [];
+
+    state.phase = 'offseason';
+    state.offseason = {
+      step: 'draft_fa',
+      champName,
+      mvpName: state.playoffs ? state.playoffs.mvpName : 'N/A',
+      awardsWon: state.playoffs ? state.playoffs.awardsWon : [],
+      fibaEvent: getFibaEventName(state.seasonYear),
+      invitedFiba: false,
+      fiba: null,
+      fibaSummary: null,
+      needsContract,
+      offers: [],
+      coachOffers,
+      signed: !needsContract,
+      draftClass: null,
+      faOpened: false,
+      faFinalized: false
+    };
+    proceedToDraftAndFA(state, hooks);
+    return;
+  }
 
   state.history.unshift({
     year: `${state.seasonYear - 1}-${String(state.seasonYear).slice(2)}`,
@@ -937,6 +1023,7 @@ export function enterOffseason(state, userResult, champName) {
     ppg: (u.seasonStats.pts / g).toFixed(1),
     rpg: (u.seasonStats.reb / g).toFixed(1),
     apg: (u.seasonStats.ast / g).toFixed(1),
+    mode: 'player',
     result: userResult
   });
 
@@ -949,7 +1036,7 @@ export function enterOffseason(state, userResult, champName) {
 
   state.phase = 'offseason';
   state.offseason = {
-    step: 'fiba_invite', // fiba_invite -> fiba_play -> draft_fa -> recap
+    step: 'fiba_invite', // fiba_invite -> fiba_play -> draft_room -> draft_fa -> recap
     champName,
     mvpName: state.playoffs ? state.playoffs.mvpName : 'N/A',
     awardsWon: state.playoffs ? state.playoffs.awardsWon : [],
@@ -959,6 +1046,7 @@ export function enterOffseason(state, userResult, champName) {
     fibaSummary: null,
     needsContract,
     offers,
+    coachOffers: [],
     signed: !needsContract,
     draftClass: null,
     faOpened: false,
@@ -1113,7 +1201,7 @@ export function proceedToDraftAndFA(state, hooks = {}) {
 
 /**
  * Finishes any remaining AI Draft picks through Pick #60, opens League-Wide Free Agency Wave 1,
- * refreshes competing user contract offers, and transitions to `offseason.step = 'draft_fa'`.
+ * refreshes competing user contract offers (or Coaching offers), and transitions to `offseason.step = 'draft_fa'`.
  */
 export function finalizeDraftAndOpenFreeAgency(state, hooks = {}) {
   if (!state.offseason) return false;
@@ -1127,7 +1215,11 @@ export function finalizeDraftAndOpenFreeAgency(state, hooks = {}) {
 
   // Refresh user contract offers after Draft & AI Wave 1 so Cap Space & Star Teammates are up to date!
   if (state.offseason.needsContract && !state.offseason.signed) {
-    state.offseason.offers = generateContractOffers(state);
+    if (isCoachMode(state)) {
+      state.offseason.coachOffers = generateCoachingOffers(state);
+    } else {
+      state.offseason.offers = generateContractOffers(state);
+    }
   }
   return true;
 }
@@ -1222,8 +1314,9 @@ function enforceLeagueSalaryCap(state, hooks, usedNames) {
       guard++;
       team.roster.sort((a, b) => b.ovr - a.ovr);
 
-      // Protect the team's #1 franchise star (unless the user is already the franchise #1 on this roster)
+      // Protect the team's #1 franchise star (unless an active player-user is already the franchise #1 on this roster)
       const userIsFranchiseAlpha =
+        !isCoachMode(state) &&
         team.id === state.player.teamId &&
         getPlayerOVR(state) >= (team.roster[0] ? team.roster[0].ovr : 0);
       const protectedId = (!userIsFranchiseAlpha && team.roster[0]) ? team.roster[0].id : null;
@@ -1362,20 +1455,22 @@ export function startNextSeason(state, hooks) {
     });
   }
 
-  // User aging + realistic organic offseason growth (respects archetype caps) + gentle late-career decline
+  // User aging + realistic organic offseason growth (respects archetype caps) + gentle late-career decline (Player Mode only)
   state.player.age++;
-  if (state.player.age <= 23) {
-    const attrKeys = Object.keys(state.player.attrs).sort(() => Math.random() - 0.5);
-    for (const k of attrKeys) {
-      const cap = getPlayerAttrCap(state, k);
-      if (state.player.attrs[k] < cap - 3) {
-        state.player.attrs[k]++;
-        break;
+  if (!isCoachMode(state)) {
+    if (state.player.age <= 23) {
+      const attrKeys = Object.keys(state.player.attrs).sort(() => Math.random() - 0.5);
+      for (const k of attrKeys) {
+        const cap = getPlayerAttrCap(state, k);
+        if (state.player.attrs[k] < cap - 3) {
+          state.player.attrs[k]++;
+          break;
+        }
       }
-    }
-  } else if (state.player.age >= 33 && state.player.age % 2 === 1) {
-    if (state.player.attrs.athleticism > 72) {
-      state.player.attrs.athleticism--;
+    } else if (state.player.age >= 33 && state.player.age % 2 === 1) {
+      if (state.player.attrs.athleticism > 72) {
+        state.player.attrs.athleticism--;
+      }
     }
   }
 
@@ -1479,10 +1574,23 @@ export function startNextSeason(state, hooks) {
   enforceLeagueSalaryCap(state, hooks, usedNames);
   deduplicateLeagueRosters(state);
 
+  // Reconcile Coach Mode custom Starting 5 with new roster
+  if (isCoachMode(state)) {
+    const mtNow = getMyTeam(state);
+    const validIds = new Set((mtNow.roster || []).map((p) => p.id));
+    state.coach.starterIds = (state.coach.starterIds || []).filter((id) => validIds.has(id));
+    for (const rp of (mtNow.roster || [])) {
+      if (state.coach.starterIds.length >= 5) break;
+      if (!state.coach.starterIds.includes(rp.id)) state.coach.starterIds.push(rp.id);
+    }
+  }
+
   const switchedTeams = !!(state.offseason && state.offseason.switchedTeams);
 
   state.seasonYear++;
   state.seasonNum++;
+  if (state.dynasty) state.dynasty.totalSeasons = (state.dynasty.totalSeasons || 0) + 1;
+  state.retirementReminderDismissed = false;
   state.phase = 'regular';
   state.gameDay = 0;
   state.allStarDone = false;
@@ -1501,6 +1609,7 @@ export function startNextSeason(state, hooks) {
   processOffseasonRecovery(state);
   resetSeasonArenaCounters(state);
   resetSeasonDraftClass(state);
+  ensureDynastyAndRecordsState(state);
 
   applyOffseasonCoreChemistry(state, switchedTeams);
   state.nextOpponentId = pickNextOpponentId(state);

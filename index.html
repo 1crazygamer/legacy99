@@ -14,7 +14,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon-180.png" />
-  <link rel="stylesheet" href="./styles/main.css?v=51" />
+  <link rel="stylesheet" href="./styles/main.css?v=60" />
 </head>
 <body>
   <div class="app" id="app">
@@ -29,7 +29,7 @@
         <div class="player-badge">
           <div class="ovr-ring" id="hud-ovr-ring">
             <span class="ovr-num" id="hud-ovr">71</span>
-            <span class="ovr-lbl">OVR</span>
+            <span class="ovr-lbl" id="hud-ovr-lbl">OVR</span>
           </div>
           <div class="player-meta">
             <h1 class="player-name" id="hud-name">ROOKIE #99</h1>
@@ -49,7 +49,7 @@
           <span class="metric-val fans" id="hud-fans">4.5K</span>
         </div>
         <div class="metric-col">
-          <span class="metric-label">TRAIN XP</span>
+          <span class="metric-label" id="hud-tp-label">TRAIN XP</span>
           <span class="metric-val tp" id="hud-tp">140 TP</span>
         </div>
       </div>
@@ -110,6 +110,6 @@
     <div class="modal-box" id="modal-box"></div>
   </div>
 
-  <script type="module" src="./src/main.js?v=51"></script>
+  <script type="module" src="./src/main.js?v=60"></script>
 </body>
 </html>

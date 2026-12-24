@@ -120,10 +120,10 @@ export function createPlayerCreator(onLaunch) {
 
     screenEl.innerHTML = `
       <div class="creator-header">
-        <div class="creator-logo">LEGACY 99 <span class="pill sm lime">v4.4</span></div>
+        <div class="creator-logo">LEGACY 99 <span class="pill sm lime">v6.0</span></div>
         <span class="pill sm gold" id="creator-ovr-pill">OVR ${ovr} • Peak ${maxOvr}</span>
       </div>
-      <div class="creator-sub">390 Real NBA Players • 2K27 Build Caps • Dynamic Endorsements • FIBA Offseason</div>
+      <div class="creator-sub">390 Real NBA Players • Coach &amp; GM Mode • Multi-Gen Dynasty • All-Time Records</div>
 
       <div class="card" style="margin-bottom:12px">
         <div class="card-header">

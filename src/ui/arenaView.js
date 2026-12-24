@@ -6,7 +6,8 @@ import {
   evaluateArenaMetrics,
   canControlArenaPricing,
   hasArenaOwnershipControl,
-  getFranchiseBanners
+  getFranchiseBanners,
+  getFranchiseRetiredJerseys
 } from '../engine/arenaEngine.js';
 import { icon, getTeamTheme } from './icons.js';
 
@@ -27,18 +28,20 @@ function getZoneFillStyle(zone, isSelected) {
 
 function renderRaftersBanners(state, teamId, theme) {
   const banners = getFranchiseBanners(state, teamId);
-  if (banners.length === 0) {
+  const retired = getFranchiseRetiredJerseys(state, teamId);
+  if (banners.length === 0 && retired.length === 0) {
     return `
       <div class="arena-rafters empty" id="arena-rafters">
         <span class="rafters-label">${icon('trophy', 11)} CHAMPIONSHIP RAFTERS</span>
-        <span class="rafters-empty-txt">0 Franchise Banners • Win a Ring to Hang Gold</span>
+        <span class="rafters-empty-txt">0 Banners • Win a Ring or Retire a Legend to Hang Gold</span>
       </div>`;
   }
 
   const jersey = state.player?.jersey || '99';
+  const showActiveIconJersey = retired.length === 0 && banners.length > 0;
   return `
     <div class="arena-rafters" id="arena-rafters">
-      <span class="rafters-label">${icon('trophy', 11)} RAFTERS (${banners.length})</span>
+      <span class="rafters-label">${icon('trophy', 11)} RAFTERS (${banners.length}B${retired.length > 0 ? ` • ${retired.length} RET` : ''})</span>
       <div class="rafters-banners">
         ${banners.slice(-5).map((b) => `
           <span class="rafter-pennant" title="${escapeHtml(b.label)} NBA Champions">
@@ -49,12 +52,21 @@ function renderRaftersBanners(state, teamId, theme) {
               <text x="12" y="19.5" text-anchor="middle" fill="#FFFFFF" font-size="6.2" font-weight="800" font-family="-apple-system,sans-serif">'${String(b.year).slice(2)}</text>
             </svg>
           </span>`).join('')}
-        <span class="rafter-jersey" title="Franchise Icon #${escapeHtml(jersey)}" style="--team-hex:${theme.primary}">
-          <svg width="24" height="28" viewBox="0 0 24 28" aria-hidden="true">
-            <path d="M5 3l3-1.5h8L19 3l2.5 5-3 1.5-.8-2V25H6.3V7.5l-.8 2L2.5 8 5 3z" fill="rgba(var(--team-rgb),0.22)" stroke="${theme.primary}" stroke-width="1.25"/>
-            <text x="12" y="18" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="900" font-family="-apple-system,sans-serif">${escapeHtml(jersey)}</text>
-          </svg>
-        </span>
+        ${retired.slice(-3).map((rj) => `
+          <span class="rafter-jersey retired" title="Retired #${escapeHtml(rj.jersey)} — ${escapeHtml(rj.name)} (Gen ${rj.gen} • ${escapeHtml(rj.hofTier || 'Legend')})" style="--team-hex:${theme.primary}">
+            <svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true">
+              <path d="M6 3l3-1.5h8L20 3l2.5 5-3 1.5-.8-2V25H7.3V7.5l-.8 2L3.5 8 6 3z" fill="rgba(255,214,10,0.22)" stroke="#FFD60A" stroke-width="1.35"/>
+              <text x="13" y="16.5" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="900" font-family="-apple-system,sans-serif">${escapeHtml(rj.jersey)}</text>
+              <text x="13" y="23" text-anchor="middle" fill="#FFD60A" font-size="4.4" font-weight="800" font-family="-apple-system,sans-serif">G${rj.gen}</text>
+            </svg>
+          </span>`).join('')}
+        ${showActiveIconJersey ? `
+          <span class="rafter-jersey" title="Franchise Icon #${escapeHtml(jersey)}" style="--team-hex:${theme.primary}">
+            <svg width="24" height="28" viewBox="0 0 24 28" aria-hidden="true">
+              <path d="M5 3l3-1.5h8L19 3l2.5 5-3 1.5-.8-2V25H6.3V7.5l-.8 2L2.5 8 5 3z" fill="rgba(var(--team-rgb),0.22)" stroke="${theme.primary}" stroke-width="1.25"/>
+              <text x="12" y="18" text-anchor="middle" fill="#FFFFFF" font-size="7.5" font-weight="900" font-family="-apple-system,sans-serif">${escapeHtml(jersey)}</text>
+            </svg>
+          </span>` : ''}
       </div>
     </div>`;
 }

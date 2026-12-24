@@ -52,7 +52,7 @@ export const BADGES = [
   { id: 'pogo', name: 'High-Flying Denier', cat: 'Physical', attr: 'athleticism', attr2: 'intDef', req: [75, 82, 88, 94, 98], req2: 84, desc: 'Chase-down blocks & all-around energy', fx: { bpg: 0.22, rpg: 0.3, fans: 20 } }
 ];
 
-export function getBadgeTier(badge, attrs) {
+export function getBadgeTier(badge, attrs, inheritedBadgeId = null) {
   const v1 = attrs[badge.attr] || 60;
   const v2 = badge.attr2 ? (attrs[badge.attr2] || 60) : 99;
   let tier = 0;
@@ -63,10 +63,13 @@ export function getBadgeTier(badge, attrs) {
       tier = i + 1;
     }
   }
+  if (inheritedBadgeId && badge.id === inheritedBadgeId) {
+    tier = Math.max(2, tier);
+  }
   return tier;
 }
 
-export function getAllBadgeEffects(attrs) {
+export function getAllBadgeEffects(attrs, inheritedBadgeId = null) {
   const tot = {
     ppg: 0, rpg: 0, apg: 0, spg: 0, bpg: 0,
     tpm: 0, fgPct: 0, tov: 0, fans: 0, teamBoost: 0,
@@ -74,7 +77,7 @@ export function getAllBadgeEffects(attrs) {
   };
   const mult = [0, 0.35, 0.65, 1.0, 1.45, 2.0];
   BADGES.forEach((b) => {
-    const t = getBadgeTier(b, attrs);
+    const t = getBadgeTier(b, attrs, inheritedBadgeId);
     if (t > 0) {
       tot.unlockedCount++;
       if (t === 5) tot.legendCount++;

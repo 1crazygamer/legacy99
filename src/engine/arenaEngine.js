@@ -147,7 +147,8 @@ export function createInitialArenaState() {
     careerGrossRevenue: 0,
     careerNetRevenue: 0,
     lastHomeGame: null,
-    franchiseBanners: []
+    franchiseBanners: [],
+    retiredJerseys: []
   };
 }
 
@@ -156,7 +157,7 @@ export function createInitialArenaState() {
  * Backfills franchise championship banners from state.history so existing champions see their rafters.
  */
 export function ensureArenaState(state) {
-  if (!state) return;
+  if (!state) return null;
   const defaults = createInitialArenaState();
   if (!state.arena || typeof state.arena !== 'object') {
     state.arena = defaults;
@@ -181,6 +182,9 @@ export function ensureArenaState(state) {
   if (!Array.isArray(state.arena.franchiseBanners)) {
     state.arena.franchiseBanners = [];
   }
+  if (!Array.isArray(state.arena.retiredJerseys)) {
+    state.arena.retiredJerseys = [];
+  }
 
   // Backfill championship banners from existing career history if missing
   if (state.arena.franchiseBanners.length === 0 && Array.isArray(state.history) && state.history.length > 0) {
@@ -197,6 +201,7 @@ export function ensureArenaState(state) {
       }
     });
   }
+  return state.arena;
 }
 
 export function recordFranchiseChampionshipBanner(state, teamId, seasonYear) {
@@ -222,20 +227,30 @@ export function getFranchiseBanners(state, teamId) {
     .sort((a, b) => a.year - b.year);
 }
 
+export function getFranchiseRetiredJerseys(state, teamId) {
+  ensureArenaState(state);
+  const targetId = teamId || state.player?.teamId;
+  return (state.arena.retiredJerseys || [])
+    .filter((rj) => rj.teamId === targetId)
+    .sort((a, b) => (a.yearRetired || 0) - (b.yearRetired || 0));
+}
+
 /**
- * Checks whether the user has full ownership control (1 Ring OR 90 OVR + $25M)
+ * Checks whether the user has full ownership / Coach & GM control (Coach Mode OR 1 Ring OR 90 OVR + $25M)
  */
 export function hasArenaOwnershipControl(state) {
   if (!state?.player) return false;
+  if (state.mode === 'coach' && state.coach) return true;
   const ovr = calcPlayerOVR(state.player.attrs, state.player.pos);
   return (ovr >= 90 && (state.cash || 0) >= 25000000) || (state.player.careerStats?.rings || 0) >= 1;
 }
 
 /**
- * Full Ticket Pricing Control unlocks via Ownership OR Arena Ticketing Rights (85 OVR + $10M Cash).
+ * Full Ticket Pricing Control unlocks via Coach Mode, Ownership, OR Arena Ticketing Rights (85 OVR + $10M Cash).
  */
 export function canControlArenaPricing(state) {
   ensureArenaState(state);
+  if (state.mode === 'coach' && state.coach) return true;
   return !!state.arena.rightsOwned || hasArenaOwnershipControl(state);
 }
 

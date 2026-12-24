@@ -1,4 +1,4 @@
-const CACHE_NAME = 'legacy99-v5.1.0';
+const CACHE_NAME = 'legacy99-v6.0.0';
 const APP_ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const APP_ASSETS = [
   './src/engine/arenaEngine.js',
   './src/engine/chemistryRivalry.js',
   './src/engine/draftScoutingEngine.js',
+  './src/engine/dynastyEngine.js',
   './src/engine/freeAgencyEngine.js',
   './src/engine/injuryEngine.js',
   './src/engine/simEngine.js',
@@ -29,6 +30,7 @@ const APP_ASSETS = [
   './src/ui/leagueView.js',
   './src/ui/arenaView.js',
   './src/ui/draftScoutingView.js',
+  './src/ui/dynastyView.js',
   './src/ui/transactionsView.js',
   './src/ui/brandDealsView.js',
   './src/ui/modals.js'

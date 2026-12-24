@@ -18,8 +18,10 @@ import {
   getBrandUpgradeCost,
   getActiveSponsorPayPerGame
 } from '../engine/simEngine.js';
+import { canRetire, isCoachMode } from '../engine/dynastyEngine.js';
 import { icon } from './icons.js';
 import { renderRivalriesCard } from './leagueView.js';
+import { renderFamilyDynastyTreeCard } from './dynastyView.js';
 
 export function renderBusinessView(state, ui) {
   const activeSub = (ui && ui.businessSub) || 'deals';
@@ -329,16 +331,40 @@ export function renderLegacyView(state) {
   const cs = state.player.careerStats;
   const g = Math.max(1, cs.gp);
   const nat = getCountry(state.player.nat);
-  const bFx = getAllBadgeEffects(state.player.attrs);
+  const bFx = getAllBadgeEffects(state.player.attrs, state.player.inheritedBadgeId);
+  const coachStats = state.coach?.stats || null;
+  const hasCoachAccolades = !!(coachStats && (coachStats.wins > 0 || coachStats.losses > 0 || coachStats.rings > 0 || coachStats.coty > 0));
+  const retireReady = canRetire(state);
+  const genNum = state.dynasty?.generation || 1;
 
   return `
     <div class="screen-header" id="screen-header">
-      <span class="sh-kicker">LEGACY <span class="sh-dot">•</span> <b>HALL OF FAME</b></span>
-      <span class="pill sm gold">Season ${state.seasonNum}</span>
+      <span class="sh-kicker">LEGACY <span class="sh-dot">•</span> <b>DYNASTY &amp; HALL OF FAME</b></span>
+      <span class="pill sm gold">Gen ${genNum} • Yr ${state.seasonNum}</span>
     </div>
+
+    <div class="legacy-quick-row">
+      <button type="button" class="legacy-quick-btn records" id="btn-open-records" data-action="nav-route" data-route="league-records">
+        <span class="lqb-icon">${icon('records', 18)}</span>
+        <span class="lqb-text">
+          <span class="lqb-title">All-Time Records</span>
+          <span class="lqb-sub">PTS • AST • REB • Rings • MVPs</span>
+        </span>
+        ${icon('chevronRight', 15)}
+      </button>
+      <button type="button" class="legacy-quick-btn retire ${retireReady ? 'ready' : ''}" id="btn-open-retirement" data-action="nav-route" data-route="sys-retirement">
+        <span class="lqb-icon">${icon('crown', 18)}</span>
+        <span class="lqb-text">
+          <span class="lqb-title">Retirement &amp; Dynasty</span>
+          <span class="lqb-sub">${isCoachMode(state) ? 'Coach Mode → Next-Gen Heir' : (retireReady ? 'Ceremony Unlocked!' : `Unlocks Age 34 / S8`)}</span>
+        </span>
+        ${icon('chevronRight', 15)}
+      </button>
+    </div>
+
     <div class="card hero-card">
       <div class="card-header">
-        <span class="card-title">${icon('trophy', 13)} Trophy Case & Honors</span>
+        <span class="card-title">${icon('trophy', 13)} Trophy Case &amp; Honors</span>
         <span class="pill sm gold">${cs.gp} NBA Games</span>
       </div>
 
@@ -381,6 +407,22 @@ export function renderLegacyView(state) {
         </div>
       </div>
 
+      ${hasCoachAccolades ? `
+        <div class="fitness-grid-4" style="grid-template-columns:repeat(3,1fr)">
+          <div class="fitness-metric center">
+            <span class="fm-label">COACH W-L</span>
+            <span class="fm-val sm sky" style="padding-top:3px">${coachStats.wins}-${coachStats.losses}</span>
+          </div>
+          <div class="fitness-metric center">
+            <span class="fm-label">COACH RINGS</span>
+            <span class="fm-val gold">${coachStats.rings || 0}</span>
+          </div>
+          <div class="fitness-metric center">
+            <span class="fm-label">COACH OF YR</span>
+            <span class="fm-val lime">${coachStats.coty || 0}</span>
+          </div>
+        </div>` : ''}
+
       <div style="margin-top:12px;padding-top:12px;border-top:0.5px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)">
         <span>ROTY: <b style="color:#FFFFFF">${cs.roty}</b> • FIBA Medals: <b style="color:#FFFFFF">${cs.fibaMedals}</b> • FIBA MVP: <b style="color:#FFFFFF">${cs.fibaMvp}</b></span>
       </div>
@@ -388,6 +430,8 @@ export function renderLegacyView(state) {
         Career Averages: <b style="color:var(--lime)">${(cs.pts / g).toFixed(1)} PPG</b> • <b style="color:#FFFFFF">${(cs.reb / g).toFixed(1)} RPG</b> • <b style="color:#FFFFFF">${(cs.ast / g).toFixed(1)} APG</b> <span style="color:var(--muted-2)">(${fmt(cs.pts)} pts)</span>
       </div>
     </div>
+
+    ${renderFamilyDynastyTreeCard(state)}
 
     <div class="card">
       <div class="card-header">
@@ -406,13 +450,18 @@ export function renderLegacyView(state) {
                     <span class="hist-rec">${escapeHtml(h.record)}</span>
                   </div>
                   <div class="hist-bottom">
-                    <span class="pill sm blue">OVR ${h.ovr}</span>
+                    ${h.mode === 'coach'
+                      ? `<span class="pill sm sky">COACH • ${h.ovr}</span>`
+                      : `<span class="pill sm blue">OVR ${h.ovr}</span>`}
                     ${renderResultPill(h.result)}
                   </div>
                 </div>
                 <div class="hist-right">
-                  <span class="hist-ppg">${h.ppg} <span style="font-size:10.5px;color:var(--muted);font-weight:700">PPG</span></span>
-                  <span class="hist-splits">${h.rpg} REB • ${h.apg} AST</span>
+                  ${h.mode === 'coach'
+                    ? `<span class="hist-ppg" style="font-size:13px;color:var(--sky)">${escapeHtml(h.scheme || h.ppg)}</span>
+                       <span class="hist-splits">Head Coach &amp; GM</span>`
+                    : `<span class="hist-ppg">${h.ppg} <span style="font-size:10.5px;color:var(--muted);font-weight:700">PPG</span></span>
+                       <span class="hist-splits">${h.rpg} REB • ${h.apg} AST</span>`}
                 </div>
               </div>`).join('')}
           </div>`}
@@ -421,7 +470,7 @@ export function renderLegacyView(state) {
     ${renderRivalriesCard(state, false)}
 
     <div class="card">
-      <div class="card-header"><span class="card-title">Save Backup & New Career</span></div>
+      <div class="card-header"><span class="card-title">Save Backup &amp; New Career</span></div>
       <div class="btn-row" style="margin-bottom:9px">
         <button type="button" class="sec-btn" data-action="open-export">${icon('download', 14)} Export JSON</button>
         <button type="button" class="sec-btn" data-action="open-import">${icon('upload', 14)} Import Save</button>

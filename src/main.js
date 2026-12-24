@@ -67,6 +67,12 @@ import {
 } from './engine/arenaEngine.js';
 import { pitchFreeAgent } from './engine/freeAgencyEngine.js';
 import {
+  POSITIONS,
+  getArchetypesForPosition,
+  getArchetypeSpec,
+  getDefaultArchetype
+} from './data/archetypes.js';
+import {
   scoutProspect,
   simDraftToNextUserPick,
   simSingleDraftPick,
@@ -75,6 +81,17 @@ import {
   userAutoPickCurrentSlot,
   executeDraftPickTrade
 } from './engine/draftScoutingEngine.js';
+import {
+  isCoachMode,
+  getCoachScheme,
+  retireToCoachMode,
+  setCoachScheme,
+  toggleCoachStarter,
+  autoBestCoachLineup,
+  runCoachTeamDev,
+  acceptCoachingOffer,
+  retireToNextGeneration
+} from './engine/dynastyEngine.js';
 import { createPlayerCreator } from './ui/creator.js';
 import {
   renderCareerView,
@@ -96,6 +113,13 @@ import { renderTransactionsHub, renderSignFreeAgentsCard } from './ui/transactio
 import { renderScoutingHubView } from './ui/draftScoutingView.js';
 import { renderBusinessView, renderLegacyView } from './ui/brandDealsView.js';
 import {
+  renderRetirementCeremonyView,
+  renderHeirCreatorView,
+  renderAllTimeRecordsView,
+  initHeirDraft,
+  getHeirDraftAttrs
+} from './ui/dynastyView.js';
+import {
   findNavRoute,
   hasDrawerActionReady,
   renderNavDrawer,
@@ -113,7 +137,7 @@ import {
   openImportModal,
   openNewCareerModal,
   openOfflineEarningsModal
-} from './ui/modals.js?v=51';
+} from './ui/modals.js?v=60';
 import { getTeamTheme } from './ui/icons.js';
 
 let state = null;
@@ -140,6 +164,10 @@ const ui = {
   draftSort: 'mock',
   draftBoardRound: 1,
   draftShowTrade: false,
+  recordsCat: 'pts',
+  coachSub: 'lineup',
+  coachDevTargetId: '',
+  heirDraft: null,
   nestedRoute: null,
   drawerOpen: false,
   dockExpanded: false,
@@ -160,6 +188,9 @@ const ui = {
 function toast(msg) {
   const wrap = document.getElementById('toast-wrap');
   if (!wrap) return;
+  while (wrap.children.length >= 3) {
+    wrap.firstElementChild.remove();
+  }
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
@@ -273,33 +304,49 @@ function toggleNavDrawer() {
 
 function updateHUD() {
   if (!state) return;
+  const coachMode = isCoachMode(state);
   const baseOvr = getPlayerOVR(state);
   const effOvr = getEffectiveUserOVR(state);
   const mt = getMyTeam(state);
   const c = getCountry(state.player.nat);
   const { role } = getPlayerRoleAndMinutes(state);
-  const isFibaActive = state.phase === 'offseason' && state.offseason && state.offseason.step === 'fiba_play';
-  const inj = isPlayerInjured(state.player) ? state.player.injury : null;
-  const sitting = isUserSittingOut(state);
-  const playingHurt = isUserPlayingThrough(state);
+  const isFibaActive = !coachMode && state.phase === 'offseason' && state.offseason && state.offseason.step === 'fiba_play';
+  const inj = !coachMode && isPlayerInjured(state.player) ? state.player.injury : null;
+  const sitting = !coachMode && isUserSittingOut(state);
+  const playingHurt = !coachMode && isUserPlayingThrough(state);
+  const genNum = state.dynasty?.generation || 1;
+  const genTag = genNum > 1 ? ` • G${genNum}` : '';
 
   applyTeamAmbientTheme(mt.id, isFibaActive);
 
   const hudOvrEl = document.getElementById('hud-ovr');
-  hudOvrEl.textContent = effOvr;
+  hudOvrEl.textContent = coachMode ? 'HC' : effOvr;
   hudOvrEl.classList.toggle('injured-ovr', !!inj);
-  document.getElementById('hud-name').textContent = `${state.player.name} #${state.player.jersey} ${c.flag}`;
-  document.getElementById('hud-sub').textContent = `${state.seasonYear - 1}-${String(state.seasonYear).slice(2)} • ${mt.id} (${mt.w}-${mt.l}) • ${state.player.pos} • Age ${state.player.age}`;
+  hudOvrEl.classList.toggle('coach-ovr', coachMode);
+  const hudOvrLbl = document.getElementById('hud-ovr-lbl');
+  if (hudOvrLbl) hudOvrLbl.textContent = coachMode ? 'GM' : 'OVR';
+  document.getElementById('hud-name').textContent = coachMode
+    ? `Coach ${state.player.name} ${c.flag}`
+    : `${state.player.name} #${state.player.jersey} ${c.flag}`;
+  document.getElementById('hud-sub').textContent = coachMode
+    ? `${state.seasonYear - 1}-${String(state.seasonYear).slice(2)} • ${mt.id} (${mt.w}-${mt.l}) • ${getCoachScheme(state).shortName}${genTag}`
+    : `${state.seasonYear - 1}-${String(state.seasonYear).slice(2)} • ${mt.id} (${mt.w}-${mt.l}) • ${state.player.pos} • ${genNum > 1 ? `${state.player.age}y${genTag}` : `Age ${state.player.age}`}`;
   const hudRoleEl = document.getElementById('hud-role');
-  hudRoleEl.textContent = sitting
-    ? `OUT ${inj.gamesLeft}G`
-    : (playingHurt ? `PAIN -5 (${inj.gamesLeft}G)` : role);
+  hudRoleEl.textContent = coachMode
+    ? 'HEAD COACH'
+    : (sitting
+      ? `OUT ${inj.gamesLeft}G`
+      : (playingHurt ? `PAIN -5 (${inj.gamesLeft}G)` : role));
   hudRoleEl.classList.toggle('injured-role', !!inj);
   document.getElementById('hud-cash').textContent = '$' + fmt(state.cash);
   document.getElementById('hud-fans').textContent = fmt(state.fans);
-  document.getElementById('hud-tp').textContent = fmt(state.tp) + ' TP';
+  const hudTpLbl = document.getElementById('hud-tp-label');
+  if (hudTpLbl) hudTpLbl.textContent = coachMode ? 'COACH W-L' : 'TRAIN XP';
+  document.getElementById('hud-tp').textContent = coachMode
+    ? `${state.coach?.stats?.wins || 0}-${state.coach?.stats?.losses || 0}`
+    : (fmt(state.tp) + ' TP');
 
-  const canUpgrade = ATTR_META.some((m) => {
+  const canUpgrade = !coachMode && ATTR_META.some((m) => {
     const cost = getAttrCost(state, m.k);
     return !cost.capped && state.tp >= cost.tp && state.cash >= cost.cash;
   });
@@ -337,6 +384,7 @@ function renderNestedView(routeId) {
     case 'player-duo': return renderDuoWorkoutCard(state, ui);
     case 'league-roster': return renderRosterCard(state);
     case 'league-leaders': return renderMVPLeadersView(state);
+    case 'league-records': return renderAllTimeRecordsView(state, ui);
     case 'fo-rotation': return renderRotationTacticsView(state);
     case 'fo-scouting': return renderScoutingHubView(state, ui);
     case 'fo-arena': return renderArenaView(state, ui);
@@ -345,6 +393,8 @@ function renderNestedView(routeId) {
     case 'fo-injuries': return renderInjuryReportView(state);
     case 'fo-trade': return renderTradeMachineCard(state, ui);
     case 'fo-staff': return renderStaffCard(state);
+    case 'sys-retirement': return renderRetirementCeremonyView(state);
+    case 'sys-heir-creator': return renderHeirCreatorView(state, ui);
     case 'sys-settings': return renderSystemSettingsView(state);
     case 'sys-backup': return renderSystemBackupView(state);
     default:
@@ -1061,10 +1111,162 @@ function handleAction(btn) {
       clearSave();
       state = null;
       ui.nestedRoute = null;
+      ui.heirDraft = null;
       closeNavDrawer();
       closeModal();
       creator.open();
       break;
+
+    // ================================================================
+    // v6.0: RETIREMENT CEREMONY, COACH MODE, HEIR CREATOR & RECORDS
+    // ================================================================
+
+    case 'dismiss-retire-reminder':
+      state.retirementReminderDismissed = true;
+      commitAndRender();
+      break;
+
+    case 'set-records-cat':
+      ui.recordsCat = btn.dataset.cat || 'pts';
+      renderAll();
+      break;
+
+    case 'set-coach-sub':
+      ui.coachSub = btn.dataset.sub || 'lineup';
+      renderAll();
+      break;
+
+    case 'retire-to-coach': {
+      const res = retireToCoachMode(state, hooks);
+      if (!res.ok) {
+        toast(res.message);
+      } else {
+        ui.nestedRoute = null;
+        ui.coachSub = 'lineup';
+        ui.coachDevTargetId = '';
+        saveState(state);
+        setTab('career', { collapseDock: true });
+      }
+      break;
+    }
+
+    case 'set-coach-scheme': {
+      const res = setCoachScheme(state, btn.dataset.scheme, hooks);
+      if (res.ok) commitAndRender();
+      else toast(res.message);
+      break;
+    }
+
+    case 'toggle-coach-starter': {
+      const res = toggleCoachStarter(state, btn.dataset.playerId, hooks);
+      if (res.ok) commitAndRender();
+      else toast(res.message);
+      break;
+    }
+
+    case 'auto-coach-lineup': {
+      const res = autoBestCoachLineup(state, hooks);
+      if (res.ok) commitAndRender();
+      break;
+    }
+
+    case 'run-coach-dev': {
+      const res = runCoachTeamDev(state, btn.dataset.playerId, hooks);
+      if (res.ok) commitAndRender();
+      else toast(res.message);
+      break;
+    }
+
+    case 'accept-coach-offer': {
+      if (acceptCoachingOffer(state, Number(btn.dataset.idx), hooks)) {
+        const mt = getMyTeam(state);
+        if (mt) ui.standingsConf = mt.conf;
+        commitAndRender();
+      }
+      break;
+    }
+
+    case 'open-heir-creator': {
+      ui.heirDraft = initHeirDraft(state);
+      navigateToRoute('sys-heir-creator');
+      break;
+    }
+
+    case 'heir-set-pos': {
+      const pos = btn.dataset.pos;
+      if (!ui.heirDraft || !POSITIONS.includes(pos)) break;
+      ui.heirDraft.pos = pos;
+      ui.heirDraft.archetype = getDefaultArchetype(pos).name;
+      ui.heirDraft.pointsLeft = ui.heirDraft.totalPts;
+      ui.heirDraft.bonus = { shooting: 0, finishing: 0, playmaking: 0, perimDef: 0, intDef: 0, athleticism: 0 };
+      renderAll();
+      break;
+    }
+
+    case 'heir-set-arch': {
+      const arch = btn.dataset.arch;
+      if (!ui.heirDraft) break;
+      const valid = getArchetypesForPosition(ui.heirDraft.pos).some((a) => a.name === arch);
+      if (!valid) break;
+      ui.heirDraft.archetype = arch;
+      ui.heirDraft.pointsLeft = ui.heirDraft.totalPts;
+      ui.heirDraft.bonus = { shooting: 0, finishing: 0, playmaking: 0, perimDef: 0, intDef: 0, athleticism: 0 };
+      renderAll();
+      break;
+    }
+
+    case 'heir-set-badge': {
+      if (!ui.heirDraft || !btn.dataset.badgeId) break;
+      ui.heirDraft.inheritedBadgeId = btn.dataset.badgeId;
+      renderAll();
+      break;
+    }
+
+    case 'heir-adj-attr': {
+      if (!ui.heirDraft) break;
+      const key = btn.dataset.attr;
+      const delta = Number(btn.dataset.delta) || 0;
+      if (delta > 0 && ui.heirDraft.pointsLeft <= 0) break;
+      if (delta < 0 && (ui.heirDraft.bonus[key] || 0) <= 0) break;
+      const spec = getArchetypeSpec(ui.heirDraft.pos, ui.heirDraft.archetype);
+      const curr = (spec.attrs[key] || 65) + (ui.heirDraft.bonus[key] || 0);
+      if (delta > 0 && curr >= 82) break;
+      ui.heirDraft.bonus[key] = (ui.heirDraft.bonus[key] || 0) + delta;
+      ui.heirDraft.pointsLeft -= delta;
+      renderAll();
+      break;
+    }
+
+    case 'launch-heir': {
+      if (!ui.heirDraft) ui.heirDraft = initHeirDraft(state);
+      const d = ui.heirDraft;
+      const attrs = getHeirDraftAttrs(d);
+      const res = retireToNextGeneration(state, {
+        firstName: d.firstName,
+        surname: d.surname,
+        jersey: d.jersey,
+        pos: d.pos,
+        nat: d.nat,
+        archetype: d.archetype,
+        teamId: d.teamChoice,
+        inheritedBadgeId: d.inheritedBadgeId,
+        attrs
+      }, hooks);
+      if (!res.ok) {
+        toast(res.message);
+      } else {
+        const mt = getMyTeam(state);
+        ui.standingsConf = mt ? mt.conf : 'West';
+        ui.heirDraft = null;
+        ui.nestedRoute = null;
+        ui.careerSub = 'train';
+        ui.duoPartnerId = '';
+        clearTradeSelection();
+        saveState(state);
+        setTab('career', { collapseDock: true });
+      }
+      break;
+    }
   }
 }
 
@@ -1162,6 +1364,15 @@ function bindEvents() {
       const zoneId = e.target.dataset.zone;
       const res = setArenaZonePrice(state, zoneId, Number(e.target.value));
       if (res.ok) updateArenaLiveReadouts(zoneId);
+    } else if (e.target.dataset && e.target.dataset.heirInput && ui.heirDraft) {
+      const field = e.target.dataset.heirInput;
+      ui.heirDraft[field] = e.target.value;
+      const launchBtn = document.getElementById('btn-launch-heir');
+      if (launchBtn && (field === 'firstName' || field === 'surname')) {
+        const fn = (ui.heirDraft.firstName || 'Heir').trim() || 'Heir';
+        const sn = (ui.heirDraft.surname || '').trim();
+        launchBtn.lastChild && (launchBtn.textContent = `Enter ${state.seasonYear + 1} NBA Draft as ${fn} ${sn}`.trim());
+      }
     }
   });
 
@@ -1174,6 +1385,12 @@ function bindEvents() {
       renderAll();
     } else if (action === 'set-duo-partner') {
       ui.duoPartnerId = e.target.value;
+      renderAll();
+    } else if (action === 'set-coach-dev-target') {
+      ui.coachDevTargetId = e.target.value;
+      renderAll();
+    } else if (e.target.dataset && e.target.dataset.heirInput && ui.heirDraft) {
+      ui.heirDraft[e.target.dataset.heirInput] = e.target.value;
       renderAll();
     } else if (action === 'arena-slide-price' && state) {
       const zoneId = e.target.dataset.zone;

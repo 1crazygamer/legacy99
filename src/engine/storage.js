@@ -6,6 +6,7 @@ import { ensureInjuryState } from './injuryEngine.js';
 import { ensureArenaState } from './arenaEngine.js';
 import { ensureTransactionsAndFAState, deduplicateLeagueRosters } from './freeAgencyEngine.js';
 import { ensureDraftScoutingState } from './draftScoutingEngine.js';
+import { ensureDynastyAndRecordsState } from './dynastyEngine.js';
 
 export const SAVE_KEY = 'legacy99_v4_save';
 export const LEGACY_V3_KEY = 'legacy99_v3_save';
@@ -68,7 +69,7 @@ export function migrateState(raw) {
   if (!Array.isArray(s.history)) s.history = [];
   if (!Array.isArray(s.news)) s.news = [];
 
-  // Safely default v4.6 Chemistry/Rivalries, v4.7 Injuries, v4.8 Arena, v4.9 Free Agency & v5.0 Draft Scouting
+  // Safely default v4.6 Chemistry/Rivalries, v4.7 Injuries, v4.8 Arena, v4.9 Free Agency, v5.0 Draft Scouting & v6.0 Dynasty/Records
   ensureChemistryRivalryState(s);
   ensureNextOpponent(s);
   ensureInjuryState(s);
@@ -76,6 +77,7 @@ export function migrateState(raw) {
   ensureTransactionsAndFAState(s);
   deduplicateLeagueRosters(s);
   ensureDraftScoutingState(s);
+  ensureDynastyAndRecordsState(s);
 
   // Clamp staff & brand infrastructure to realistic max levels (prevents legacy infinite-farm saves)
   s.staff = {

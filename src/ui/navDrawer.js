@@ -32,6 +32,7 @@ import {
 } from '../engine/arenaEngine.js';
 import { getTop10Moves } from '../engine/freeAgencyEngine.js';
 import { canScoutAndDraft, ensureDraftScoutingState } from '../engine/draftScoutingEngine.js';
+import { isCoachMode, canRetire, getCoachScheme } from '../engine/dynastyEngine.js';
 import { icon, ATTR_COLORS } from './icons.js';
 
 /**
@@ -44,11 +45,12 @@ export const NAV_SECTIONS = [
     items: [
       {
         id: 'career-hub',
-        label: 'MyCareer Hub',
+        label: 'MyCareer / Coach Hub',
         icon: 'career',
         parentTab: 'career',
         nested: false,
         getBadge: (s) => {
+          if (isCoachMode(s)) return { text: 'Coach', tone: 'sky' };
           if (isPlayerInjured(s.player)) return { text: `Out ${s.player.injury.gamesLeft}G`, tone: 'red' };
           return s.pendingDilemma ? { text: 'Decision', tone: 'gold' } : null;
         }
@@ -61,6 +63,7 @@ export const NAV_SECTIONS = [
         nested: true,
         crumb: ['PLAYER', 'ATTRIBUTES & BADGES'],
         getBadge: (s) => {
+          if (isCoachMode(s)) return { text: 'Retired', tone: '' };
           const canUp = ATTR_META.some((m) => {
             const c = getAttrCost(s, m.k);
             return !c.capped && s.tp >= c.tp && s.cash >= c.cash;
@@ -79,13 +82,13 @@ export const NAV_SECTIONS = [
       },
       {
         id: 'player-duo',
-        label: 'Duo Workouts',
+        label: 'Duo Workouts & Dev',
         icon: 'users',
         parentTab: 'career',
         nested: true,
-        crumb: ['PLAYER', 'DUO WORKOUTS'],
+        crumb: ['PLAYER', 'WORKOUTS & DEV'],
         getBadge: (s) => {
-          if (isPlayerInjured(s.player)) return { text: 'Injured', tone: 'red' };
+          if (!isCoachMode(s) && isPlayerInjured(s.player)) return { text: 'Injured', tone: 'red' };
           const mt = getMyTeam(s);
           const ready = (s.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => !isPlayerInjured(p) && s.cash >= getDuoWorkoutCost(p));
           if (ready) return { text: 'Ready', tone: 'green' };
@@ -116,7 +119,7 @@ export const NAV_SECTIONS = [
         parentTab: 'league',
         nested: true,
         crumb: ['LEAGUE', 'TEAM ROSTER'],
-        getBadge: (s) => ({ text: `${getMyTeam(s).roster.length + 1} Men`, tone: '' })
+        getBadge: (s) => ({ text: `${getMyTeam(s).roster.length + (isCoachMode(s) ? 0 : 1)} Men`, tone: '' })
       },
       {
         id: 'fo-transactions',
@@ -140,7 +143,7 @@ export const NAV_SECTIONS = [
         getBadge: (s) => {
           const count = getLeagueInjuryReport(s, getPlayerOVR(s)).length;
           return count > 0
-            ? { text: `${count} Out`, tone: isPlayerInjured(s.player) ? 'red' : 'accent' }
+            ? { text: `${count} Out`, tone: (!isCoachMode(s) && isPlayerInjured(s.player)) ? 'red' : 'accent' }
             : { text: 'Healthy', tone: 'green' };
         }
       },
@@ -151,6 +154,15 @@ export const NAV_SECTIONS = [
         parentTab: 'league',
         nested: true,
         crumb: ['LEAGUE', 'MVP RACE & NEWS']
+      },
+      {
+        id: 'league-records',
+        label: 'All-Time NBA Records',
+        icon: 'records',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['LEAGUE', 'ALL-TIME RECORDS'],
+        getBadge: () => ({ text: 'Top 10', tone: 'gold' })
       }
     ]
   },
@@ -165,7 +177,9 @@ export const NAV_SECTIONS = [
         parentTab: 'league',
         nested: true,
         crumb: ['FRONT OFFICE', 'ROTATION & TACTICS'],
-        getBadge: (s) => ({ text: `OVR ${Math.round(getTeamOVR(s, getMyTeam(s)))}`, tone: 'blue' })
+        getBadge: (s) => isCoachMode(s)
+          ? { text: getCoachScheme(s).shortName, tone: 'sky' }
+          : { text: `OVR ${Math.round(getTeamOVR(s, getMyTeam(s)))}`, tone: 'blue' }
       },
       {
         id: 'fo-scouting',
@@ -281,14 +295,26 @@ export const NAV_SECTIONS = [
     items: [
       {
         id: 'legacy-hub',
-        label: 'Legacy & Trophy Room',
+        label: 'Legacy & Dynasty Tree',
         icon: 'legacy',
         parentTab: 'legacy',
         nested: false,
         getBadge: (s) => {
-          const rings = s.player?.careerStats?.rings || 0;
-          return rings > 0 ? { text: `${rings} Ring${rings === 1 ? '' : 's'}`, tone: 'gold' } : null;
+          const rings = (s.player?.careerStats?.rings || 0) + (s.coach?.stats?.rings || 0);
+          const gen = s.dynasty?.generation || 1;
+          return rings > 0 ? { text: `G${gen} • ${rings}R`, tone: 'gold' } : { text: `Gen ${gen}`, tone: '' };
         }
+      },
+      {
+        id: 'sys-retirement',
+        label: 'Retirement & Legacy',
+        icon: 'crown',
+        parentTab: 'legacy',
+        nested: true,
+        crumb: ['DYNASTY', 'RETIREMENT & LEGACY'],
+        getBadge: (s) => isCoachMode(s)
+          ? { text: 'Next-Gen', tone: 'lime' }
+          : (canRetire(s) ? { text: 'Unlocked', tone: 'gold' } : { text: 'Age 34+', tone: '' })
       },
       {
         id: 'sys-settings',
@@ -317,12 +343,22 @@ export const NAV_SECTIONS = [
   }
 ];
 
+const EXTRA_ROUTES = [
+  {
+    id: 'sys-heir-creator',
+    label: 'Next-Gen Heir Creator',
+    parentTab: 'legacy',
+    nested: true,
+    crumb: ['DYNASTY', 'NEXT-GEN HEIR']
+  }
+];
+
 export function findNavRoute(routeId) {
   for (const sec of NAV_SECTIONS) {
     const found = sec.items.find((it) => it.id === routeId);
     if (found) return found;
   }
-  return null;
+  return EXTRA_ROUTES.find((r) => r.id === routeId) || null;
 }
 
 export function isDrawerItemActive(item, ui) {
@@ -337,9 +373,10 @@ export function isDrawerItemActive(item, ui) {
 
 export function hasDrawerActionReady(state) {
   const mt = getMyTeam(state);
-  const canDuo = !isPlayerInjured(state.player) && (state.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => !isPlayerInjured(p) && state.cash >= getDuoWorkoutCost(p));
+  const coachMode = isCoachMode(state);
+  const canDuo = (coachMode || !isPlayerInjured(state.player)) && (state.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => !isPlayerInjured(p) && state.cash >= getDuoWorkoutCost(p));
   const hasOffer = (state.sponsorOffers || []).length > 0;
-  const canUp = ATTR_META.some((m) => {
+  const canUp = !coachMode && ATTR_META.some((m) => {
     const c = getAttrCost(state, m.k);
     return !c.capped && state.tp >= c.tp && state.cash >= c.cash;
   });
@@ -350,7 +387,7 @@ export function hasDrawerActionReady(state) {
   const canBuyArena = !canControlArenaPricing(state) && getPlayerOVR(state) >= ARENA_RIGHTS_MIN_OVR && state.cash >= ARENA_RIGHTS_COST;
   const sc = ensureDraftScoutingState(state);
   const canScout = canScoutAndDraft(state) && sc.points >= 20;
-  return !!state.pendingDilemma || canDuo || hasOffer || canUp || canDrop || canBuyArena || canScout || isPlayerInjured(state.player);
+  return !!state.pendingDilemma || canDuo || hasOffer || canUp || canDrop || canBuyArena || canScout || (!coachMode && isPlayerInjured(state.player));
 }
 
 export function renderNavDrawer(state, ui) {
@@ -429,14 +466,14 @@ export function renderSystemSettingsView(state) {
   return `
     <div class="card hero-card">
       <div class="card-header">
-        <span class="card-title">${icon('settings', 13)} Dynasty & Career Profile</span>
-        <span class="pill sm lime">v5.1</span>
+        <span class="card-title">${icon('settings', 13)} Dynasty &amp; Career Profile</span>
+        <span class="pill sm lime">v6.0 • Gen ${state.dynasty?.generation || 1}</span>
       </div>
       <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">
-        ${escapeHtml(p.name)} #${escapeHtml(p.jersey)} ${nat.flag}
+        ${isCoachMode(state) ? 'Coach ' : ''}${escapeHtml(p.name)} #${escapeHtml(p.jersey)} ${nat.flag}
       </div>
       <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">
-        ${p.pos} • ${escapeHtml(p.archetype)} • ${escapeHtml(mt.city)} ${escapeHtml(mt.name)}
+        ${isCoachMode(state) ? `Head Coach &amp; GM • ${escapeHtml(getCoachScheme(state).name)}` : `${p.pos} • ${escapeHtml(p.archetype)}`} • ${escapeHtml(mt.city)} ${escapeHtml(mt.name)}
       </div>
       <div style="margin-bottom:12px">
         <button type="button" class="chem-pill compact" data-action="open-chemistry" style="--chem-hex:${chem.hex};--chem-rgb:${chem.rgb}">

@@ -40,6 +40,8 @@ import {
 } from './icons.js';
 import { renderTransactionsHub, renderSignFreeAgentsCard } from './transactionsView.js';
 import { renderDraftRoomView, renderDraftRecapCard } from './draftScoutingView.js';
+import { isCoachMode, canRetire, shouldShowRetirementReminder } from '../engine/dynastyEngine.js';
+import { renderCoachDashboardView } from './dynastyView.js';
 
 const ATTR_DISPLAY_ORDER = ['finishing', 'shooting', 'playmaking', 'perimDef', 'intDef', 'athleticism'];
 
@@ -456,7 +458,7 @@ export function renderAttributesCard(state) {
                   ${linkedBadges.length > 0 ? `
                     <div class="attr-mini-shields">
                       ${linkedBadges.map((b) => {
-                        const t = getBadgeTier(b, p.attrs);
+                        const t = getBadgeTier(b, p.attrs, p.inheritedBadgeId);
                         return `<button type="button" class="mini-shield-btn" data-action="open-badge" data-badge-id="${b.id}" title="${escapeHtml(b.name)} (${TIER_NAMES[t]})">${renderBadgeShieldSvg(b.id, t, 22)}</button>`;
                       }).join('')}
                     </div>` : ''}
@@ -473,7 +475,8 @@ export function renderAttributesCard(state) {
 
 export function renderBadgesCard(state) {
   const p = state.player;
-  const bFx = getAllBadgeEffects(p.attrs);
+  const inheritedId = p.inheritedBadgeId || null;
+  const bFx = getAllBadgeEffects(p.attrs, inheritedId);
   return `
     <div class="card">
       <div class="card-header">
@@ -481,12 +484,12 @@ export function renderBadgesCard(state) {
         <span class="pill sm ${bFx.legendCount > 0 ? 'accent' : 'purple'}">${bFx.legendCount} Legend</span>
       </div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:6px;line-height:1.4">
-        Tap any shield crest to inspect requirements and live game buffs. Tiers scale from Bronze to Hall of Fame & Legend.
+        Tap any shield crest to inspect requirements and live game buffs. Tiers scale from Bronze to Hall of Fame &amp; Legend.
       </div>
       ${BADGE_CATEGORIES.map((cat) => {
         const items = BADGES.filter((b) => b.cat === cat.key);
         if (items.length === 0) return '';
-        const unlockedInCat = items.filter((b) => getBadgeTier(b, p.attrs) > 0).length;
+        const unlockedInCat = items.filter((b) => getBadgeTier(b, p.attrs, inheritedId) > 0).length;
         return `
           <div class="badge-cat-block">
             <div class="badge-cat-header">
@@ -498,12 +501,13 @@ export function renderBadgesCard(state) {
             </div>
             <div class="shield-grid">
               ${items.map((b) => {
-                const tier = getBadgeTier(b, p.attrs);
+                const tier = getBadgeTier(b, p.attrs, inheritedId);
+                const isLegacy = inheritedId === b.id;
                 return `
-                  <button type="button" class="shield-tile tier-${tier}" data-action="open-badge" data-badge-id="${b.id}">
+                  <button type="button" class="shield-tile tier-${tier} ${isLegacy ? 'legacy-dna' : ''}" data-action="open-badge" data-badge-id="${b.id}">
                     ${renderBadgeShieldSvg(b.id, tier, 44)}
                     <span class="shield-name">${escapeHtml(b.name)}</span>
-                    <span class="tier-tag t${tier}">${TIER_NAMES[tier]}</span>
+                    <span class="tier-tag t${tier}">${TIER_NAMES[tier]}${isLegacy ? ' • DNA' : ''}</span>
                   </button>`;
               }).join('')}
             </div>
@@ -536,11 +540,17 @@ export function renderBoxLogsCard(state) {
             const opS = box.userSide === 'A' ? box.b : box.a;
             const ul = myS.lines.find((x) => x.isUser);
             const won = myS.score > opS.score;
+            const coachTop = box.isCoachGame ? [...myS.lines].sort((x, y) => y.pts - x.pts)[0] : null;
+            const rightStat = ul
+              ? `${ul.pts}P/${ul.reb}R/${ul.ast}A`
+              : (box.isCoachGame && coachTop
+                ? `${coachTop.name.split(' ').slice(-1)[0]} ${coachTop.pts}P`
+                : (box.userDnp ? 'DNP • INJ' : 'BOX'));
             return `
               <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
                 <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score}</span>
                 <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge}${rivBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)} vs <b>${escapeHtml(opS.id)}</b></span></span>
-                <span style="font-family:var(--font-rounded);color:${ul ? 'var(--lime)' : (box.userDnp ? 'var(--red)' : 'var(--muted)')};font-size:11.5px;font-weight:800;flex-shrink:0">${ul ? `${ul.pts}P/${ul.reb}R/${ul.ast}A` : (box.userDnp ? 'DNP • INJ' : 'BOX')}</span>
+                <span style="font-family:var(--font-rounded);color:${ul ? 'var(--lime)' : (box.isCoachGame ? 'var(--sky)' : (box.userDnp ? 'var(--red)' : 'var(--muted)'))};font-size:11.5px;font-weight:800;flex-shrink:0">${escapeHtml(rightStat)}</span>
               </button>`;
           }).join('')}</div>`}
     </div>`;
@@ -599,7 +609,7 @@ export function renderInjuryRecoveryCard(state) {
 }
 
 export function renderSkillsNestedView(state, ui) {
-  const bFx = getAllBadgeEffects(state.player.attrs);
+  const bFx = getAllBadgeEffects(state.player.attrs, state.player.inheritedBadgeId);
   const active = ui.skillsSub === 'badges' ? 'badges' : 'train';
   const subBar = `
     <div class="subtabs">
@@ -610,6 +620,15 @@ export function renderSkillsNestedView(state, ui) {
 }
 
 export function renderCareerView(state, ui) {
+  // Head Coach & GM Mode transforms the Career tab into a full Coach Dashboard
+  if (isCoachMode(state)) {
+    return renderCoachDashboardView(state, ui, {
+      renderAllStarView,
+      renderPlayInView,
+      renderBoxLogsCard
+    });
+  }
+
   if (state.phase === 'offseason' && state.offseason) {
     return renderOffseasonView(state, ui);
   }
@@ -623,6 +642,21 @@ export function renderCareerView(state, ui) {
   const chem = getChemistryProfile(state.chemistry);
   const sittingOut = isUserSittingOut(state);
   const playingHurt = isUserPlayingThrough(state);
+
+  // Gentle Age 38+ Veteran Retirement Reflection Reminder
+  const retireReminderHTML = shouldShowRetirementReminder(state) ? `
+    <div class="card retire-reminder-card" id="retirement-reminder-banner">
+      <div class="card-header" style="margin-bottom:6px">
+        <span class="card-title" style="color:var(--gold)">${icon('crown', 13)} Veteran Twilight • Age ${p.age}</span>
+        <button type="button" class="pill sm" data-action="dismiss-retire-reminder">Later</button>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);line-height:1.45;margin-bottom:10px">
+        Father Time is undefeated — your athleticism is winding down. Step into <b style="color:var(--sky)">Head Coach &amp; GM Mode</b> or pass your empire to a <b style="color:var(--lime)">Next-Gen Heir</b> whenever you are ready.
+      </div>
+      <button type="button" class="full-btn" data-action="nav-route" data-route="sys-retirement">
+        ${icon('crown', 14)} Open Retirement Ceremony
+      </button>
+    </div>` : '';
 
   // Career Decision Card (General + Low-Chemistry Locker Room Crisis)
   let dilemmaHTML = '';
@@ -774,7 +808,7 @@ export function renderCareerView(state, ui) {
             (${mySer.sa}) ${mySer.a} <span style="color:var(--lime)">${mySer.wa} – ${mySer.wb}</span> ${mySer.b} (${mySer.sb})
           </div>
           <div style="margin-bottom:8px">${chemPillHtml}</div>` : `
-          <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">Eliminated from Playoffs. Sim forward to enter Offseason & FIBA.</div>`}
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">Eliminated from Playoffs. Sim forward to enter Offseason &amp; FIBA.</div>`}
         ${renderLastGameStrip(lastBox)}
         <div class="sim-grid-3">
           <button type="button" class="sim-pill primary" id="btn-po-game" data-action="sim-playoff" data-mode="game">Sim Game</button>
@@ -784,8 +818,19 @@ export function renderCareerView(state, ui) {
       </div>`;
   }
 
+  // Retirement Ceremony quick strip when Age 34+ or Season 8+ (and not already showing Age 38+ card)
+  const retireStripHTML = (canRetire(state) && !retireReminderHTML) ? `
+    <button type="button" class="duo-quick-card" id="btn-career-retirement" data-action="nav-route" data-route="sys-retirement">
+      <div class="duo-quick-left">
+        <div class="duo-quick-kicker">RETIREMENT &amp; LEGACY • UNLOCKED</div>
+        <div class="duo-quick-title">Hall of Fame Ceremony &amp; Dynasty Paths</div>
+        <div class="duo-quick-sub">Retire into Head Coach &amp; GM Mode or draft your Gen ${(state.dynasty?.generation || 1) + 1} Heir</div>
+      </div>
+      <span style="color:var(--gold);display:inline-flex">${icon('chevronRight', 18)}</span>
+    </button>` : '';
+
   // iOS Segmented Control: Attributes | Badges | Box Logs
-  const bFx = getAllBadgeEffects(p.attrs);
+  const bFx = getAllBadgeEffects(p.attrs, p.inheritedBadgeId);
   const subBar = `
     <div class="subtabs">
       <button type="button" class="subtab-btn ${ui.careerSub === 'train' ? 'active' : ''}" id="sub-train" data-action="set-career-sub" data-sub="train">Attributes</button>
@@ -797,5 +842,5 @@ export function renderCareerView(state, ui) {
     ? renderAttributesCard(state)
     : (ui.careerSub === 'badges' ? renderBadgesCard(state) : renderBoxLogsCard(state));
 
-  return dilemmaHTML + injuryHTML + simPanel + subBar + subBody;
+  return retireReminderHTML + dilemmaHTML + injuryHTML + simPanel + retireStripHTML + subBar + subBody;
 }
