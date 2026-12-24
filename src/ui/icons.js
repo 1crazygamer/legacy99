@@ -104,6 +104,7 @@ const ICON_PATHS = {
   sliders: '<path d="M4 7h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><path d="M4 17h16"/><circle cx="15" cy="17" r="2" fill="currentColor"/>',
   sparkles: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r="0.8" fill="currentColor" stroke="none"/>',
+  medicalCross: '<rect x="9.5" y="4" width="5" height="16" rx="1.2" fill="currentColor" stroke="none"/><rect x="4" y="9.5" width="16" height="5" rx="1.2" fill="currentColor" stroke="none"/>',
   shuffle: '<path d="M16 4h4v4"/><path d="M4 20L20 4"/><path d="M20 16v4h-4"/><path d="M14 14l6 6"/><path d="M4 4l5 5"/>'
 };
 
@@ -111,6 +112,14 @@ export function icon(name, size = 18, cls = '') {
   const path = ICON_PATHS[name] || ICON_PATHS.sparkles;
   const classAttr = cls ? ` class="ui-icon ${cls}"` : ' class="ui-icon"';
   return `<svg${classAttr} width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+}
+
+export function renderInjuryBadge(injury, compact = false) {
+  if (!injury || !injury.gamesLeft || injury.gamesLeft <= 0) return '';
+  if (injury.playingThrough) {
+    return `<span class="injury-badge pain ${compact ? 'sm' : ''}">${icon('medicalCross', compact ? 9 : 10)} PAIN -5 (${injury.gamesLeft}G)</span>`;
+  }
+  return `<span class="injury-badge ${compact ? 'sm' : ''}">${icon('medicalCross', compact ? 9 : 10)} Out ${injury.gamesLeft}G</span>`;
 }
 
 // ================================================================

@@ -23,27 +23,29 @@ legacy99/
     │   └── nbaRosters.js      # 30-team NBA seed (390 real 2026-27 players), 2K POT/salary curves, 3-yr draft picks
     ├── engine/
     │   ├── chemistryRivalry.js # 5-tier Team Chemistry engine (OVR/FG%/APG/TOV/4Q clutch/Duo) & Organic Franchise Rivalries
+    │   ├── injuryEngine.js    # Realistic NBA Injury System (4 tiers, Bio-Lab medical bonus, Play Through Pain, DNP recovery)
     │   ├── simEngine.js       # Rotation builder, possession-budget detailed box scores, fast AI-vs-AI sim
     │   ├── seasonFlow.js      # Regular season, All-Star Weekend, Play-In, Playoffs, FIBA, Draft & Cap/Apron offseason
-    │   ├── tradeEngine.js     # Player & draft pick valuation, Cap/Apron trades, Duo Workout (10-game cooldown)
+    │   ├── tradeEngine.js     # Player & draft pick valuation (with injury discount), Cap/Apron trades, Duo Workout
     │   └── storage.js         # localStorage autosave, v3->v4 migration, JSON/base64 export & import
     └── ui/
-        ├── icons.js           # SF-Symbol SVG icon kit, 30-team OLED glow palette & 2K27 shield-crest generator
+        ├── icons.js           # SF-Symbol SVG icon kit, 30-team OLED glow palette, 2K27 shields & injury badges
         ├── creator.js         # Prospect Creator with position-locked archetypes & 2K27 color-coded bars
-        ├── careerView.js      # Career tab: Regular, All-Star, Play-In, Playoffs, FIBA, Draft/FA, Chemistry pill, Rivalry badges
-        ├── leagueView.js      # League tab: Standings/Brackets, Rivalries H2H, Cap-Aware Roster, Rotation/Tactics, Front Office
+        ├── careerView.js      # Career tab: Regular, Injury Recovery Card, All-Star, Play-In, Playoffs, FIBA, Draft/FA
+        ├── leagueView.js      # League tab: Standings/Brackets, Rivalries H2H, Roster, Injury Report, Rotation/Tactics, Front Office
         ├── brandDealsView.js  # Business hub (Fashion Label + Endorsements segmented control) & Legacy trophies/rivalries/history
         ├── navDrawer.js       # Data-driven floating Liquid Glass menu drawer, breadcrumb pill & System views
-        └── modals.js          # iOS bottom sheets: Chemistry Breakdown, Box Score, Team Inspector, 2K27 Badge Detail, Export/Import
+        └── modals.js          # iOS bottom sheets: Chemistry Breakdown, Box Score (with DNP footer), Team Inspector, Badges, Backup
 ```
 
 ## 2. Core Engineering Invariants
 
 Every engine and UI module MUST preserve the following invariants:
 
-### 2.1 User Rotation Guarantee (`buildRotation`)
-- Whenever `includeUser === true` (NBA Regular Season, All-Star Game when selected, Play-In, Playoffs, and FIBA), the user player **MUST** be placed into the active 10-man rotation **FIRST**, before filling the remaining 9 spots with the highest-OVR teammates.
-- The user player must **NEVER** be sliced out of a rotation regardless of how low their OVR is compared to teammates.
+### 2.1 User Rotation Guarantee & Injury Safety (`buildRotation`)
+- Whenever `includeUser === true` and the user is **healthy** (or actively choosing *Play Through Pain* on a Day-to-Day/Minor injury), the user player **MUST** be placed into the active 10-man rotation **FIRST**, before filling the remaining 9 spots with the highest-OVR healthy teammates — the healthy user is **NEVER** sliced out regardless of OVR.
+- When an AI player is injured (`p.injury.gamesLeft > 0`), they are excluded from the active rotation (`DNP - Injured`) and the next healthy bench player (11th–13th man) automatically steps up.
+- When the user is injured and resting (`Rest & Heal 100%`), the user sits out cleanly (`DNP - Injured`, `box.userDnp = true`) without crashing `recordUserFromBox` or corrupting GP/averages, while 10 healthy teammates split the exact team minutes.
 - Total team minutes in every detailed box score **MUST** sum strictly to `240` (NBA, All-Star, Play-In, Playoffs) or `200` (FIBA).
 
 ### 2.2 Box Score Accounting & Possession-Budget Integrity

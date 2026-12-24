@@ -9,7 +9,7 @@ import {
 } from '../engine/chemistryRivalry.js';
 import { formatPickLabel } from '../engine/tradeEngine.js';
 import { exportStateJson } from '../engine/storage.js';
-import { icon, BADGE_CATEGORIES, ATTR_COLORS, renderBadgeShieldSvg } from './icons.js';
+import { icon, BADGE_CATEGORIES, ATTR_COLORS, renderBadgeShieldSvg, renderInjuryBadge } from './icons.js';
 
 export function openModal(titleHtml, bodyHtml, footerHtml = '', subtitleHtml = '') {
   const bg = document.getElementById('modal-bg');
@@ -345,7 +345,12 @@ export function openBoxScoreModal(state, boxId, activeSide = null) {
           </tr>
         </tbody>
       </table>
-    </div>`;
+    </div>
+    ${Array.isArray(teamObj.dnp) && teamObj.dnp.length > 0 ? `
+      <div class="box-dnp-strip">
+        <span class="box-dnp-label">${icon('medicalCross', 11)} DNP – INJURED</span>
+        <span class="box-dnp-names">${teamObj.dnp.map((d) => `${escapeHtml(d.name)} (${escapeHtml(d.injuryName || d.injury || 'Injured')}${d.gamesLeft ? ` • ${d.gamesLeft}G` : ''})`).join(' • ')}</span>
+      </div>` : ''}`;
 
   const titlePrefix = box.isRivalry ? `<span class="rivalry-badge sm" style="margin-right:6px;vertical-align:middle">${icon('fire', 10)} RIVALRY</span>` : '';
   openModal(
@@ -396,32 +401,39 @@ export function openTeamInspectorModal(state, teamId) {
        </div>`
     : '';
 
+  const userInj = state.player.injury && state.player.injury.gamesLeft > 0 ? state.player.injury : null;
   const userRow = t.id === state.player.teamId
     ? `<div class="row-item highlight" style="margin-bottom:6px">
          <div class="row-info">
-           <div class="row-title">${escapeHtml(state.player.name)} <span class="pill sm lime">YOU</span></div>
-           <div class="row-desc">${state.player.pos} • Age ${state.player.age} • $${fmt(state.player.contract.annual)}/yr</div>
+           <div class="row-title">${escapeHtml(state.player.name)} <span class="pill sm lime">YOU</span> ${userInj ? renderInjuryBadge(userInj, true) : ''}</div>
+           <div class="row-desc">${state.player.pos} • Age ${state.player.age} • $${fmt(state.player.contract.annual)}/yr${userInj ? ` • ${escapeHtml(userInj.name)}` : ''}</div>
          </div>
          <span class="ovr-chip">${getPlayerOVR(state)}</span>
        </div>`
     : '';
 
+  let activeRank = 0;
   const rows = `
     <div class="item-list">
-      ${t.roster.map((p, i) => `
-        <div class="row-item ${i >= 9 ? 'dim' : ''}" style="padding:9px 12px">
+      ${t.roster.map((p) => {
+        const injured = p.injury && p.injury.gamesLeft > 0;
+        const slotIdx = injured ? 99 : activeRank++;
+        return `
+        <div class="row-item ${injured || slotIdx >= 9 ? 'dim' : ''}" style="padding:9px 12px">
           <div class="row-info">
             <div class="row-title">
-              ${i < 5 ? `<span style="color:var(--gold);display:inline-flex">${icon('starFill', 11)}</span>` : ''}
+              ${!injured && slotIdx < 5 ? `<span style="color:var(--gold);display:inline-flex">${icon('starFill', 11)}</span>` : ''}
               ${escapeHtml(p.name)}
+              ${injured ? renderInjuryBadge(p.injury, true) : ''}
             </div>
-            <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr</div>
+            <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr${injured ? ` • ${escapeHtml(p.injury.name)}` : ''}</div>
           </div>
           <span style="display:flex;gap:4px;align-items:center">
             <span class="ovr-chip">${p.ovr}</span>
             <span class="pot-chip">${p.pot}P</span>
           </span>
-        </div>`).join('')}
+        </div>`;
+      }).join('')}
     </div>`;
 
   openModal(

@@ -21,6 +21,12 @@ import {
   ensureNextOpponent,
   pickNextOpponentId
 } from './chemistryRivalry.js';
+import {
+  isPlayerInjured,
+  processUserInjuryAfterGame,
+  processTeamAIInjuries,
+  processOffseasonRecovery
+} from './injuryEngine.js';
 
 export const ALL_STAR_GAME_DAY = 45;
 
@@ -45,7 +51,8 @@ export function createInitialState(cfg) {
         gp: 0, pts: 0, reb: 0, ast: 0,
         rings: 0, mvps: 0, fmvps: 0, allStars: 0, allStarMvps: 0,
         allNba: 0, roty: 0, fibaGold: 0, fibaMedals: 0, fibaMvp: 0
-      }
+      },
+      injury: null
     },
     seasonYear: 2027,
     seasonNum: 1,
@@ -83,6 +90,7 @@ export function createInitialState(cfg) {
     staff: { coach: 1, analytics: 1, medical: 1 },
     tradesThisSeason: 0,
     duoWorkoutCooldown: 0,
+    seasonInjuriesCount: 0,
     realRostersSynced: true,
     capRebalancedV42: true,
     dynamicSponsorsV44: true,
@@ -179,7 +187,12 @@ export function simOneLeagueDay(state, hooks) {
   else { tUserB.w++; tUserA.l++; }
   applyBoxToSeasonStats(tUserA, box.a.lines, true);
   applyBoxToSeasonStats(tUserB, box.b.lines, true);
-  recordUserFromBox(state, box, hooks.addNews, hooks.toast);
+  const uLine = recordUserFromBox(state, box, hooks.addNews, hooks.toast);
+
+  // Process user & AI injuries for this matchup
+  processUserInjuryAfterGame(state, uLine ? uLine.min : 0, false, hooks);
+  processTeamAIInjuries(state, tUserA, false, hooks);
+  processTeamAIInjuries(state, tUserB, false, hooks);
 
   // Schedule next opponent for matchup preview (with rivalry frequency weighting)
   state.nextOpponentId = pickNextOpponentId(state, oppTeam.id);
@@ -193,6 +206,8 @@ export function simOneLeagueDay(state, hooks) {
     else { tB.w++; tA.l++; }
     fastSimAIStats(tA);
     fastSimAIStats(tB);
+    processTeamAIInjuries(state, tA, false, hooks);
+    processTeamAIInjuries(state, tB, false, hooks);
   }
 
   advanceBrandPerGame(state, hooks.toast);
@@ -228,6 +243,7 @@ export function simGames(state, count, hooks) {
     ? Math.min(ALL_STAR_GAME_DAY, state.gameDay + count)
     : Math.min(82, state.gameDay + count);
 
+  const wasInjured = isPlayerInjured(state.player);
   const toSim = Math.max(0, targetDay - state.gameDay);
   for (let i = 0; i < toSim; i++) {
     simOneLeagueDay(state, hooks);
@@ -236,6 +252,12 @@ export function simGames(state, count, hooks) {
     if (state.gameDay === ALL_STAR_GAME_DAY && !state.allStarDone) {
       enterAllStarWeekend(state, hooks);
       return;
+    }
+
+    if (!wasInjured && isPlayerInjured(state.player) && count > 1 && state.gameDay < 82) {
+      const inj = state.player.injury;
+      hooks.toast(`Sim paused at Game ${state.gameDay}: ${inj.name} (Out ${inj.gamesLeft}G)`);
+      break;
     }
 
     if (state.pendingDilemma && count > 1 && state.gameDay < 82) {
@@ -247,6 +269,71 @@ export function simGames(state, count, hooks) {
   if (state.gameDay >= 82) {
     enterPostseason(state, hooks);
   }
+}
+
+/**
+ * Safely simulates day-by-day while resting until the user player reaches 100% health
+ * (or pauses cleanly for a Career Decision, All-Star Break, or Offseason).
+ */
+export function simUntilHealthy(state, hooks = {}) {
+  if (!isPlayerInjured(state.player)) {
+    if (hooks.toast) hooks.toast('You are already 100% healthy!');
+    return { gamesSimmed: 0, healed: true };
+  }
+  if (state.pendingDilemma) {
+    if (hooks.toast) hooks.toast('Resolve your active career decision first!');
+    return { gamesSimmed: 0, healed: false };
+  }
+
+  // Ensure safe rest mode during rehab simulation
+  state.player.injury.playingThrough = false;
+  let simmed = 0;
+  let guard = 0;
+
+  while (isPlayerInjured(state.player) && guard < 90) {
+    guard++;
+    if (state.phase === 'regular') {
+      if (state.pendingDilemma) {
+        if (hooks.toast) hooks.toast(`Rehab paused at Game ${state.gameDay}: Career Decision!`);
+        break;
+      }
+      simOneLeagueDay(state, hooks);
+      simmed++;
+      if (state.gameDay === ALL_STAR_GAME_DAY && !state.allStarDone) {
+        enterAllStarWeekend(state, hooks);
+        break;
+      }
+      if (state.gameDay >= 82) {
+        enterPostseason(state, hooks);
+        break;
+      }
+    } else if (state.phase === 'playin') {
+      const prevLeft = state.player.injury ? state.player.injury.gamesLeft : 0;
+      simPlayInStep(state, 'next', hooks);
+      simmed++;
+      // If user's team had a bye (seeds 1-6) or missed Play-In, still grant 1G rehab recovery
+      if (isPlayerInjured(state.player) && state.player.injury.gamesLeft === prevLeft) {
+        processUserInjuryAfterGame(state, 0, true, hooks);
+      }
+    } else if (state.phase === 'playoffs') {
+      const prevLeft = state.player.injury ? state.player.injury.gamesLeft : 0;
+      simPlayoffStep(state, 'game', hooks);
+      simmed++;
+      // If user's team is eliminated or swept and waiting for other series, still recover 1G per game day
+      if (isPlayerInjured(state.player) && state.player.injury.gamesLeft === prevLeft) {
+        processUserInjuryAfterGame(state, 0, true, hooks);
+      }
+    } else {
+      // allstar or offseason: break cleanly
+      break;
+    }
+  }
+
+  const healed = !isPlayerInjured(state.player);
+  if (healed && simmed > 0 && hooks.toast) {
+    hooks.toast(`Rehab complete after ${simmed}G — back to 100% health!`);
+  }
+  return { gamesSimmed: simmed, healed };
 }
 
 // ================================================================
@@ -507,7 +594,10 @@ function playSinglePlayInMatch(state, match, label, hooks) {
     const aWins = box.a.score > box.b.score;
     match.winner = aWins ? tA.id : tB.id;
     match.loser = aWins ? tB.id : tA.id;
-    recordUserFromBox(state, box, hooks.addNews);
+    const uLine = recordUserFromBox(state, box, hooks.addNews, hooks.toast);
+    processUserInjuryAfterGame(state, uLine ? uLine.min : 0, true, hooks);
+    processTeamAIInjuries(state, tA, true, hooks);
+    processTeamAIInjuries(state, tB, true, hooks);
     advanceBrandPerGame(state, hooks.toast);
   } else {
     const aWins = fastSimAIGame(state, tA, tB);
@@ -517,6 +607,8 @@ function playSinglePlayInMatch(state, match, label, hooks) {
     match.scoreB = aWins ? losePts : winPts;
     match.winner = aWins ? tA.id : tB.id;
     match.loser = aWins ? tB.id : tA.id;
+    processTeamAIInjuries(state, tA, true, hooks);
+    processTeamAIInjuries(state, tB, true, hooks);
   }
 }
 
@@ -644,7 +736,10 @@ export function simPlayoffStep(state, mode, hooks) {
           });
         }
 
-        recordUserFromBox(state, box, hooks.addNews, hooks.toast);
+        const uLine = recordUserFromBox(state, box, hooks.addNews, hooks.toast);
+        processUserInjuryAfterGame(state, uLine ? uLine.min : 0, true, hooks);
+        processTeamAIInjuries(state, tA, true, hooks);
+        processTeamAIInjuries(state, tB, true, hooks);
         advanceBrandPerGame(state, hooks.toast);
 
         if (ser.wa >= 4 || ser.wb >= 4) {
@@ -655,6 +750,8 @@ export function simPlayoffStep(state, mode, hooks) {
         const probA = Math.min(0.80, Math.max(0.20, 0.5 + (getTeamOVR(state, tA) - getTeamOVR(state, tB)) * 0.030 + homeEdge));
         if (Math.random() < probA) ser.wa++;
         else ser.wb++;
+        processTeamAIInjuries(state, tA, true, hooks);
+        processTeamAIInjuries(state, tB, true, hooks);
       }
     });
   };
@@ -792,7 +889,8 @@ export function enterOffseason(state, userResult, champName) {
   const needsContract = u.contract.yearsLeft <= 0;
   const offers = needsContract ? generateContractOffers(state) : [];
   const myCountry = getCountry(u.nat);
-  const invitedFiba = getPlayerOVR(state) >= myCountry.callOvr;
+  const healthyForFiba = !isPlayerInjured(u) || u.injury.gamesLeft <= 15;
+  const invitedFiba = getPlayerOVR(state) >= myCountry.callOvr && healthyForFiba;
 
   state.phase = 'offseason';
   state.offseason = {
@@ -812,6 +910,10 @@ export function enterOffseason(state, userResult, champName) {
 }
 
 export function acceptFiba(state, hooks) {
+  // Minor late-season tweaks heal during the 2-month gap before August FIBA camp
+  if (isPlayerInjured(state.player) && state.player.injury.gamesLeft <= 15) {
+    state.player.injury = null;
+  }
   const myNat = state.player.nat;
   const others = COUNTRIES.filter((c) => c.id !== myNat).sort(() => Math.random() - 0.5).slice(0, 7);
   const field = [myNat, ...others.map((x) => x.id)].map((id) => buildNationalTeam(id, state.league));
@@ -1257,6 +1359,9 @@ export function startNextSeason(state, hooks) {
   state.duoWorkoutCooldown = 0;
   state.pendingDilemma = null;
   state.player.seasonStats = { gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, tov: 0 };
+
+  // Summer medical rehab across user + all 30 NBA rosters (45G equivalent recovery)
+  processOffseasonRecovery(state);
 
   applyOffseasonCoreChemistry(state, switchedTeams);
   state.nextOpponentId = pickNextOpponentId(state);

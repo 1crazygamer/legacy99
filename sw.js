@@ -1,4 +1,4 @@
-const CACHE_NAME = 'legacy99-v4.6.0';
+const CACHE_NAME = 'legacy99-v4.7.1';
 const APP_ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const APP_ASSETS = [
   './src/data/fiba.js',
   './src/data/nbaRosters.js',
   './src/engine/chemistryRivalry.js',
+  './src/engine/injuryEngine.js',
   './src/engine/simEngine.js',
   './src/engine/seasonFlow.js',
   './src/engine/tradeEngine.js',

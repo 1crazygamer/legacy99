@@ -23,6 +23,7 @@ import {
 } from '../engine/simEngine.js';
 import { getDuoWorkoutCost, MAX_TRADES_PER_SEASON } from '../engine/tradeEngine.js';
 import { getChemistryProfile } from '../engine/chemistryRivalry.js';
+import { isPlayerInjured, getLeagueInjuryReport } from '../engine/injuryEngine.js';
 import { icon, ATTR_COLORS } from './icons.js';
 
 /**
@@ -41,7 +42,10 @@ export const NAV_SECTIONS = [
         icon: 'career',
         parentTab: 'career',
         nested: false,
-        getBadge: (s) => s.pendingDilemma ? { text: 'Decision', tone: 'gold' } : null
+        getBadge: (s) => {
+          if (isPlayerInjured(s.player)) return { text: `Out ${s.player.injury.gamesLeft}G`, tone: 'red' };
+          return s.pendingDilemma ? { text: 'Decision', tone: 'gold' } : null;
+        }
       },
       {
         id: 'player-skills',
@@ -75,8 +79,9 @@ export const NAV_SECTIONS = [
         nested: true,
         crumb: ['Player', 'Duo Workouts'],
         getBadge: (s) => {
+          if (isPlayerInjured(s.player)) return { text: 'Injured', tone: 'red' };
           const mt = getMyTeam(s);
-          const ready = (s.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => s.cash >= getDuoWorkoutCost(p));
+          const ready = (s.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => !isPlayerInjured(p) && s.cash >= getDuoWorkoutCost(p));
           if (ready) return { text: 'Ready', tone: 'green' };
           return (s.duoWorkoutCooldown || 0) > 0 ? { text: `${s.duoWorkoutCooldown}G`, tone: '' } : null;
         }
@@ -95,6 +100,20 @@ export const NAV_SECTIONS = [
         nested: true,
         crumb: ['Front Office', 'Rotation & Tactics'],
         getBadge: (s) => ({ text: `OVR ${Math.round(getTeamOVR(s, getMyTeam(s)))}`, tone: 'blue' })
+      },
+      {
+        id: 'fo-injuries',
+        label: 'Injury Report',
+        icon: 'medicalCross',
+        parentTab: 'league',
+        nested: true,
+        crumb: ['Front Office', 'Injury Report'],
+        getBadge: (s) => {
+          const count = getLeagueInjuryReport(s, getPlayerOVR(s)).length;
+          return count > 0
+            ? { text: `${count} Out`, tone: isPlayerInjured(s.player) ? 'red' : 'accent' }
+            : { text: 'Healthy', tone: 'green' };
+        }
       },
       {
         id: 'fo-trade',
@@ -209,7 +228,7 @@ export function isDrawerItemActive(item, ui) {
 
 export function hasDrawerActionReady(state) {
   const mt = getMyTeam(state);
-  const canDuo = (state.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => state.cash >= getDuoWorkoutCost(p));
+  const canDuo = !isPlayerInjured(state.player) && (state.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => !isPlayerInjured(p) && state.cash >= getDuoWorkoutCost(p));
   const hasOffer = (state.sponsorOffers || []).length > 0;
   const canUp = ATTR_META.some((m) => {
     const c = getAttrCost(state, m.k);
@@ -219,7 +238,7 @@ export function hasDrawerActionReady(state) {
   const canDrop = b.unlocked && !b.activeDrop && (b.dropCooldown || 0) <= 0 &&
     (b.dropsThisSeason || 0) < MAX_DROPS_PER_SEASON &&
     BRAND_DROPS.some((d) => state.cash >= d.launchCost && state.fans >= d.reqFans);
-  return canDuo || hasOffer || canUp || canDrop;
+  return canDuo || hasOffer || canUp || canDrop || isPlayerInjured(state.player);
 }
 
 export function renderNavDrawer(state, ui) {
@@ -297,14 +316,13 @@ export function renderSystemSettingsView(state) {
   const caps = getPlayerAttrCaps(state);
   const peakOvr = calcPlayerOVR(caps, p.pos);
   const payroll = getTeamPayroll(state, mt);
-
   const chem = getChemistryProfile(state.chemistry);
 
   return `
     <div class="card hero-card">
       <div class="card-header">
         <span class="card-title">${icon('settings', 13)} Dynasty & Career Profile</span>
-        <span class="pill sm lime">v4.6</span>
+        <span class="pill sm lime">v4.7</span>
       </div>
       <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:4px">
         ${escapeHtml(p.name)} #${escapeHtml(p.jersey)} ${nat.flag}

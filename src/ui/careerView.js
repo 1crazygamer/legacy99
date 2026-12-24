@@ -25,10 +25,18 @@ import {
 import { ALL_STAR_GAME_DAY, getConfStandings } from '../engine/seasonFlow.js';
 import { previewDuoWorkout } from '../engine/tradeEngine.js';
 import {
+  isPlayerInjured,
+  isUserSittingOut,
+  isUserPlayingThrough,
+  getMedicalStaffBenefits,
+  PLAY_THROUGH_OVR_PENALTY
+} from '../engine/injuryEngine.js';
+import {
   icon,
   ATTR_COLORS,
   BADGE_CATEGORIES,
-  renderBadgeShieldSvg
+  renderBadgeShieldSvg,
+  renderInjuryBadge
 } from './icons.js';
 
 const ATTR_DISPLAY_ORDER = ['finishing', 'shooting', 'playmaking', 'perimDef', 'intDef', 'athleticism'];
@@ -48,7 +56,9 @@ function renderLastGameStrip(box) {
   const opS = box.userSide === 'A' ? box.b : box.a;
   const ul = myS.lines.find((x) => x.isUser);
   const won = myS.score > opS.score;
-  const lineTxt = ul ? `${ul.pts} PTS • ${ul.reb} REB • ${ul.ast} AST` : '';
+  const lineHtml = ul
+    ? `${ul.pts} PTS • ${ul.reb} REB • ${ul.ast} AST`
+    : (box.userDnp ? `<span style="color:var(--red);font-weight:800">DNP • INJURED</span>` : 'BOX');
   const rivTag = box.isRivalry
     ? `<span class="rivalry-badge sm">${icon('fire', 10)} RIVALRY</span>`
     : '';
@@ -57,7 +67,7 @@ function renderLastGameStrip(box) {
     <button type="button" class="last-game" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
       <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score} ${escapeHtml(opS.id)}</span>
       ${rivTag}
-      <span style="color:var(--text-2);font-size:11.5px;font-weight:600;flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${lineTxt}</span>
+      <span style="color:var(--text-2);font-size:11.5px;font-weight:600;flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${lineHtml}</span>
       <span style="color:var(--muted);display:inline-flex;align-items:center">${icon('chevronRight', 15)}</span>
     </button>`;
 }
@@ -269,9 +279,11 @@ function renderOffseasonView(state) {
             <button type="button" class="full-btn blue" id="btn-accept-fiba" data-action="accept-fiba">Play for ${c.flag} ${escapeHtml(c.name)}</button>
             <button type="button" class="sec-btn" id="btn-decline-fiba" data-action="decline-fiba">Train (+130 TP)</button>
           </div>` : `
-          <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:5px">${c.flag} Not Selected for ${escapeHtml(c.name)}</div>
+          <div style="font-size:17px;font-weight:850;letter-spacing:-0.02em;margin-bottom:5px">${c.flag} ${isPlayerInjured(p) && p.injury.gamesLeft > 15 ? `Rehabbing — Out for ${escapeHtml(c.name)}` : `Not Selected for ${escapeHtml(c.name)}`}</div>
           <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:14px">
-            Team ${escapeHtml(c.name)} requires <b style="color:#FFFFFF">${c.callOvr}+ OVR</b> for international selection (Current: ${ovr} OVR). Hit the summer lab!
+            ${isPlayerInjured(p) && p.injury.gamesLeft > 15
+              ? `Team doctors held you out of national team camp to focus on <b style="color:var(--red)">${escapeHtml(p.injury.name)}</b> recovery. Summer rehab continues into preseason.`
+              : `Team ${escapeHtml(c.name)} requires <b style="color:#FFFFFF">${c.callOvr}+ OVR</b> for international selection (Current: ${ovr} OVR). Hit the summer lab!`}
           </div>
           <button type="button" class="full-btn" id="btn-decline-fiba" data-action="decline-fiba">Summer Workout (+130 TP)</button>`}
       </div>`;
@@ -535,9 +547,61 @@ export function renderBoxLogsCard(state) {
               <button type="button" class="last-game flush" data-action="open-box" data-box-id="${escapeHtml(box.id)}">
                 <span class="res-badge ${won ? 'win' : 'loss'}">${won ? 'W' : 'L'} ${myS.score}-${opS.score}</span>
                 <span style="flex:1;font-size:12px;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden">${typeBadge}${rivBadge} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(box.label)} vs <b>${escapeHtml(opS.id)}</b></span></span>
-                <span style="font-family:var(--font-rounded);color:var(--lime);font-size:11.5px;font-weight:800;flex-shrink:0">${ul ? `${ul.pts}P/${ul.reb}R/${ul.ast}A` : 'BOX'}</span>
+                <span style="font-family:var(--font-rounded);color:${ul ? 'var(--lime)' : (box.userDnp ? 'var(--red)' : 'var(--muted)')};font-size:11.5px;font-weight:800;flex-shrink:0">${ul ? `${ul.pts}P/${ul.reb}R/${ul.ast}A` : (box.userDnp ? 'DNP • INJ' : 'BOX')}</span>
               </button>`;
           }).join('')}</div>`}
+    </div>`;
+}
+
+export function renderInjuryRecoveryCard(state) {
+  if (!isPlayerInjured(state.player)) return '';
+  const inj = state.player.injury;
+  const med = getMedicalStaffBenefits(state.staff?.medical || 1);
+  const doneGames = Math.max(0, (inj.gamesTotal || inj.gamesLeft) - inj.gamesLeft);
+  const pct = Math.min(96, Math.max(6, Math.round((doneGames / Math.max(1, inj.gamesTotal || inj.gamesLeft)) * 100)));
+  const isPlayingHurt = isUserPlayingThrough(state);
+
+  const medNote = med.level > 1
+    ? `Bio-Lab Lv.${med.level}: -${Math.round(med.riskReduction * 100)}% risk, -${Math.round(med.recoverySpeedup * 100)}% recovery time`
+    : 'Bio-Lab Lv.1: Upgrade Medical Staff to shorten recovery by 10–25%';
+
+  const modeToggleHtml = inj.canPlayThrough
+    ? `
+      <div class="injury-mode-row" role="group" aria-label="Injury management choice">
+        <button type="button" class="injury-mode-btn ${!isPlayingHurt ? 'active' : ''}" id="btn-injury-rest" data-action="set-injury-mode" data-mode="rest">
+          <span class="imb-title">Rest &amp; Heal 100%</span>
+          <span class="imb-sub">DNP – Injured • Zero setback risk</span>
+        </button>
+        <button type="button" class="injury-mode-btn ${isPlayingHurt ? 'active pain' : ''}" id="btn-injury-play" data-action="set-injury-mode" data-mode="play">
+          <span class="imb-title">Play Through Pain</span>
+          <span class="imb-sub">-${PLAY_THROUGH_OVR_PENALTY} OVR • Aggravation risk</span>
+        </button>
+      </div>`
+    : `<div class="injury-locked-note">Team doctors require full rest for this ${escapeHtml(inj.tierLabel.toLowerCase())} injury (DNP – Injured).</div>`;
+
+  return `
+    <div class="card injury-card" id="injury-recovery-card">
+      <div class="card-header">
+        <span class="card-title" style="color:var(--red)">${icon('medicalCross', 13)} Injury Recovery</span>
+        ${renderInjuryBadge(inj)}
+      </div>
+      <div class="injury-hero-row">
+        <div>
+          <div class="injury-name">${escapeHtml(inj.name)}</div>
+          <div class="injury-meta">
+            <span class="pill sm ${inj.tier === 'major' ? 'red' : (inj.tier === 'moderate' ? 'accent' : '')}">${escapeHtml(inj.tierLabel)}</span>
+            <span>${inj.gamesLeft} of ${inj.gamesTotal} game${inj.gamesTotal === 1 ? '' : 's'} remaining</span>
+          </div>
+        </div>
+      </div>
+      <div class="progress-track injury-track">
+        <div class="progress-fill injury-fill" style="width:${pct}%"></div>
+      </div>
+      <div class="injury-med-note">${escapeHtml(medNote)}</div>
+      ${modeToggleHtml}
+      <button type="button" class="full-btn injury-cta" id="btn-sim-healthy" data-action="sim-until-healthy">
+        ${icon('medicalCross', 14)} Sim Until Healthy (${inj.gamesLeft}G)
+      </button>
     </div>`;
 }
 
@@ -564,6 +628,8 @@ export function renderCareerView(state, ui) {
   const seed = getConfStandings(state, mt.conf).findIndex((t) => t.id === mt.id) + 1;
   const lastBox = state.gameLogs[0] || null;
   const chem = getChemistryProfile(state.chemistry);
+  const sittingOut = isUserSittingOut(state);
+  const playingHurt = isUserPlayingThrough(state);
 
   // Career Decision Card (General + Low-Chemistry Locker Room Crisis)
   let dilemmaHTML = '';
@@ -588,6 +654,11 @@ export function renderCareerView(state, ui) {
         </div>`;
     }
   }
+
+  // Active Injury Recovery Card (shown in Regular Season, Play-In, and Playoffs)
+  const injuryHTML = (state.phase === 'regular' || state.phase === 'playin' || state.phase === 'playoffs')
+    ? renderInjuryRecoveryCard(state)
+    : '';
 
   const chemPillHtml = `
     <button type="button" class="chem-pill" id="btn-open-chem" data-action="open-chemistry" style="--chem-hex:${chem.hex};--chem-rgb:${chem.rgb}">
@@ -615,13 +686,15 @@ export function renderCareerView(state, ui) {
     const nextRiv = nextOpp ? getActiveRivalry(state, mt.id, nextOpp.id) : null;
 
     // Quick Duo Workout summary card
-    const duoPartnerId = mt.roster.some((r) => r.id === ui.duoPartnerId) ? ui.duoPartnerId : (mt.roster[0]?.id || '');
+    const duoPartnerId = mt.roster.some((r) => r.id === ui.duoPartnerId)
+      ? ui.duoPartnerId
+      : (mt.roster.find((r) => !isPlayerInjured(r))?.id || mt.roster[0]?.id || '');
     const duoPrev = previewDuoWorkout(state, duoPartnerId);
     const duoQuickCard = duoPrev ? `
       <button type="button" class="duo-quick-card" data-action="jump-duo">
         <div class="duo-quick-left">
           <div class="duo-quick-kicker">
-            DUO WORKOUT • ${duoPrev.cooldown === 0 ? '<span style="color:var(--green)">READY</span>' : `${duoPrev.cooldown}G COOLDOWN`}
+            DUO WORKOUT • ${duoPrev.userOut ? '<span style="color:var(--red)">INJURED</span>' : (duoPrev.cooldown === 0 ? '<span style="color:var(--green)">READY</span>' : `${duoPrev.cooldown}G COOLDOWN`)}
           </div>
           <div class="duo-quick-title">${escapeHtml(duoPrev.teammate.name)} <span style="color:var(--muted);font-weight:600">(${duoPrev.teammate.pos} • ${duoPrev.teammate.ovr} OVR)</span></div>
           <div class="duo-quick-sub">
@@ -630,6 +703,12 @@ export function renderCareerView(state, ui) {
         </div>
         <span style="color:var(--muted);display:inline-flex">${icon('chevronRight', 18)}</span>
       </button>` : '';
+
+    const simBtnLabel = sittingOut
+      ? `SIM NEXT GAME (DNP • OUT ${p.injury.gamesLeft}G)`
+      : (playingHurt
+        ? `PLAY THROUGH PAIN (-${PLAY_THROUGH_OVR_PENALTY} OVR)`
+        : (nextRiv ? `PLAY RIVALRY GAME (${nextOpp.id})` : 'SIM NEXT GAME'));
 
     simPanel = `
       <div class="card hero-card">
@@ -640,7 +719,7 @@ export function renderCareerView(state, ui) {
         <h2 class="hero-title">${escapeHtml(mt.city)} ${escapeHtml(mt.name)}</h2>
         <div class="hero-status-bar">
           ${chemPillHtml}
-          <span class="hero-meta-compact">Team <b>${Math.round(getTeamOVR(state, mt))}</b> • <b style="color:var(--team-primary)">${mpg} MPG</b> • FG <b>${fgPct}%</b></span>
+          <span class="hero-meta-compact">Team <b>${Math.round(getTeamOVR(state, mt))}</b> • <b style="color:${sittingOut ? 'var(--red)' : 'var(--team-primary)'}">${sittingOut ? 'DNP' : `${mpg} MPG`}</b> • FG <b>${fgPct}%</b></span>
         </div>
         ${nextOpp ? `
           <div class="next-matchup-strip ${nextRiv ? 'rivalry' : ''}" id="next-matchup-strip">
@@ -654,7 +733,7 @@ export function renderCareerView(state, ui) {
         <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
 
         <button type="button" class="hero-sim-cta" id="btn-sim-1" data-action="sim-games" data-count="1">
-          ${icon('play', 14)} ${nextRiv ? `PLAY RIVALRY GAME (${nextOpp.id})` : 'SIM NEXT GAME'}
+          ${icon('play', 14)} ${simBtnLabel}
         </button>
         <div class="sim-secondary-row">
           <button type="button" class="sim-pill" id="btn-sim-5" data-action="sim-games" data-count="5">+5G</button>
@@ -725,5 +804,5 @@ export function renderCareerView(state, ui) {
     ? renderAttributesCard(state)
     : (ui.careerSub === 'badges' ? renderBadgesCard(state) : renderBoxLogsCard(state));
 
-  return dilemmaHTML + simPanel + subBar + subBody;
+  return dilemmaHTML + injuryHTML + simPanel + subBar + subBody;
 }

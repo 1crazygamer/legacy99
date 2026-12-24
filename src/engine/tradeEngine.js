@@ -11,19 +11,21 @@ import {
   hasFullControl
 } from './simEngine.js';
 import { getChemistryProfile, adjustChemistry } from './chemistryRivalry.js';
+import { isPlayerInjured, isUserSittingOut, getInjuryTradeDiscount } from './injuryEngine.js';
 
 export const MAX_TRADES_PER_SEASON = 2;
 export const DUO_WORKOUT_COOLDOWN = 10;
 
 /**
- * Non-linear NBA trade value for a player (star premiums + young POT upside).
+ * Non-linear NBA trade value for a player (star premiums + young POT upside + injury discount).
  */
 export function getPlayerTradeValue(p) {
   const ovrBase = Math.pow(Math.max(1, p.ovr - 62), 1.68);
   const potGap = Math.max(0, (p.pot || p.ovr) - p.ovr);
   const potUpside = potGap * (p.age <= 22 ? 6.0 : (p.age <= 25 ? 3.5 : 1.5));
   const ageFactor = p.age <= 24 ? 1.12 : (p.age <= 29 ? 1.0 : Math.max(0.54, 1.0 - (p.age - 29) * 0.055));
-  return Math.round((ovrBase + potUpside) * ageFactor);
+  const injFactor = getInjuryTradeDiscount(p);
+  return Math.max(5, Math.round((ovrBase + potUpside) * ageFactor * injFactor));
 }
 
 /**
@@ -283,7 +285,9 @@ export function getDuoWorkoutCost(teammate) {
  */
 export function previewDuoWorkout(state, teammateId) {
   const myTeam = getMyTeam(state);
-  const p = myTeam.roster.find((x) => x.id === teammateId) || myTeam.roster[0];
+  const p = myTeam.roster.find((x) => x.id === teammateId)
+    || myTeam.roster.find((x) => !isPlayerInjured(x))
+    || myTeam.roster[0];
   if (!p) return null;
 
   const userOvr = getPlayerOVR(state);
@@ -292,6 +296,8 @@ export function previewDuoWorkout(state, teammateId) {
   const cooldown = Math.max(0, state.duoWorkoutCooldown || 0);
   const cost = getDuoWorkoutCost(p);
   const focus = getDuoWorkoutFocus(p.pos, state.player.attrs, attrCaps);
+  const userOut = isUserSittingOut(state);
+  const partnerInjured = isPlayerInjured(p);
 
   // Teammate POT gain & young OVR progress (age <= 25), boosted by high Team Chemistry
   let potGain = 0;
@@ -328,13 +334,15 @@ export function previewDuoWorkout(state, teammateId) {
   const willPopUserAttr = !isAtCap && (curSkillProg + skillProgGain >= 100);
 
   const chemGain = 2.5;
-  const canRun = cooldown === 0 && state.cash >= cost;
+  const canRun = cooldown === 0 && !userOut && !partnerInjured && state.cash >= cost;
 
   return {
     teammate: p,
     cost,
     cooldown,
     canRun,
+    userOut,
+    partnerInjured,
     focus,
     potGain,
     projPot,
@@ -360,6 +368,12 @@ export function runDuoWorkout(state, teammateId, addNews, toastFn) {
   const prev = previewDuoWorkout(state, teammateId);
   if (!prev) return { ok: false, message: 'Teammate not found.' };
 
+  if (prev.userOut) {
+    return { ok: false, message: `You are out injured (${state.player.injury.gamesLeft}G) — recover before Duo Workouts.` };
+  }
+  if (prev.partnerInjured) {
+    return { ok: false, message: `${prev.teammate.name} is injured (Out ${prev.teammate.injury.gamesLeft}G) — pick a healthy teammate.` };
+  }
   if (prev.cooldown > 0) {
     return {
       ok: false,

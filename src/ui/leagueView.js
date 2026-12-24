@@ -27,28 +27,40 @@ import {
   getDuoWorkoutCost,
   previewDuoWorkout
 } from '../engine/tradeEngine.js';
-import { icon } from './icons.js';
+import {
+  isPlayerInjured,
+  isUserSittingOut,
+  getLeagueInjuryReport,
+  getMedicalStaffBenefits
+} from '../engine/injuryEngine.js';
+import { icon, renderInjuryBadge } from './icons.js';
 
 export function renderDuoWorkoutCard(state, ui) {
   const mt = getMyTeam(state);
   const partnerId = mt.roster.some((p) => p.id === ui.duoPartnerId)
     ? ui.duoPartnerId
-    : (mt.roster[0]?.id || '');
+    : (mt.roster.find((p) => !isPlayerInjured(p))?.id || mt.roster[0]?.id || '');
   const prev = previewDuoWorkout(state, partnerId);
   if (!prev) return '';
 
   const p = prev.teammate;
   const chem = getChemistryProfile(state.chemistry);
   const duoBonusPct = Math.round((chem.duoTpMult - 1) * 100);
-  const statusPill = prev.cooldown === 0
-    ? `<span class="pill sm green" id="duo-status-pill">READY</span>`
-    : `<span class="pill sm accent" id="duo-status-pill">COOLDOWN: ${prev.cooldown}G</span>`;
+  const statusPill = prev.userOut
+    ? `<span class="pill sm red" id="duo-status-pill">INJURED</span>`
+    : (prev.cooldown === 0
+      ? `<span class="pill sm green" id="duo-status-pill">READY</span>`
+      : `<span class="pill sm accent" id="duo-status-pill">COOLDOWN: ${prev.cooldown}G</span>`);
 
-  const btnText = prev.cooldown > 0
-    ? `Cooldown — Play ${prev.cooldown} More Game${prev.cooldown === 1 ? '' : 's'}`
-    : (state.cash < prev.cost
-      ? `Need $${fmt(prev.cost)} Cash`
-      : `Start Duo Workout ($${fmt(prev.cost)})`);
+  const btnText = prev.userOut
+    ? `Recover from Injury First (${state.player.injury.gamesLeft}G)`
+    : (prev.partnerInjured
+      ? `${p.name} Is Injured — Pick Healthy Partner`
+      : (prev.cooldown > 0
+        ? `Cooldown — Play ${prev.cooldown} More Game${prev.cooldown === 1 ? '' : 's'}`
+        : (state.cash < prev.cost
+          ? `Need $${fmt(prev.cost)} Cash`
+          : `Start Duo Workout ($${fmt(prev.cost)})`)));
 
   const teammateOvrLine = prev.isYoung
     ? (prev.willPopTeammateOvr
@@ -70,7 +82,7 @@ export function renderDuoWorkoutCard(state, ui) {
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <span style="font-size:12px;color:var(--muted);line-height:1.4;flex:1;min-width:170px">
-          Train with one teammate to elevate POT, youth OVR, Training XP, and Chemistry.
+          Train with one healthy teammate to elevate POT, youth OVR, Training XP, and Chemistry.
         </span>
         <button type="button" class="chem-pill compact" data-action="open-chemistry" style="--chem-hex:${chem.hex};--chem-rgb:${chem.rgb}">
           <span class="chem-dot"></span>
@@ -82,13 +94,13 @@ export function renderDuoWorkoutCard(state, ui) {
       <select class="select-input" id="duo-partner-select" data-action="set-duo-partner">
         ${mt.roster.map((tm) => `
           <option value="${escapeHtml(tm.id)}" ${tm.id === p.id ? 'selected' : ''}>
-            ${escapeHtml(tm.name)} (${tm.pos} • Age ${tm.age} • ${tm.ovr} OVR / ${tm.pot} POT • $${fmt(getDuoWorkoutCost(tm))})
+            ${escapeHtml(tm.name)}${isPlayerInjured(tm) ? ` [OUT ${tm.injury.gamesLeft}G]` : ''} (${tm.pos} • Age ${tm.age} • ${tm.ovr} OVR / ${tm.pot} POT • $${fmt(getDuoWorkoutCost(tm))})
           </option>`).join('')}
       </select>
 
       <div class="duo-split">
         <div class="duo-col">
-          <div class="duo-col-kicker">Partner • ${escapeHtml(p.name)}</div>
+          <div class="duo-col-kicker">Partner • ${escapeHtml(p.name)} ${isPlayerInjured(p) ? renderInjuryBadge(p.injury, true) : ''}</div>
           <div class="duo-col-val">
             POT <span style="color:var(--sky)">${p.pot}${prev.potGain > 0 ? ` → ${prev.projPot}` : ' MAX'}</span>
           </div>
@@ -174,10 +186,15 @@ export function renderTradeMachineCard(state, ui) {
         ${myTeam.roster.map((p) => {
           const sel = myPSet.has(p.id);
           const val = getPlayerTradeValue(p);
+          const injured = isPlayerInjured(p);
           return `
             <button type="button" class="asset-chip ${sel ? 'selected' : ''}" data-action="toggle-trade-asset" data-side="myPlayer" data-id="${escapeHtml(p.id)}">
-              <span><b>${escapeHtml(p.name)}</b> <span style="color:var(--muted)">(${p.pos} • $${fmt(p.salary)})</span></span>
-              <span style="display:flex;gap:4px;align-items:center">
+              <span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0">
+                <b>${escapeHtml(p.name)}</b>
+                <span style="color:var(--muted)">(${p.pos} • $${fmt(p.salary)})</span>
+                ${injured ? renderInjuryBadge(p.injury, true) : ''}
+              </span>
+              <span style="display:flex;gap:4px;align-items:center;flex-shrink:0">
                 <span class="ovr-chip">${p.ovr}</span>
                 <span class="pot-chip">${p.pot}P</span>
                 <span class="pill sm">V:${val}</span>
@@ -208,10 +225,15 @@ export function renderTradeMachineCard(state, ui) {
         ${target.roster.map((p) => {
           const sel = otPSet.has(p.id);
           const val = getPlayerTradeValue(p);
+          const injured = isPlayerInjured(p);
           return `
             <button type="button" class="asset-chip ${sel ? 'selected' : ''}" data-action="toggle-trade-asset" data-side="targetPlayer" data-id="${escapeHtml(p.id)}">
-              <span><b>${escapeHtml(p.name)}</b> <span style="color:var(--muted)">(${p.pos} • $${fmt(p.salary)})</span></span>
-              <span style="display:flex;gap:4px;align-items:center">
+              <span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0">
+                <b>${escapeHtml(p.name)}</b>
+                <span style="color:var(--muted)">(${p.pos} • $${fmt(p.salary)})</span>
+                ${injured ? renderInjuryBadge(p.injury, true) : ''}
+              </span>
+              <span style="display:flex;gap:4px;align-items:center;flex-shrink:0">
                 <span class="ovr-chip">${p.ovr}</span>
                 <span class="pot-chip">${p.pot}P</span>
                 <span class="pill sm">V:${val}</span>
@@ -261,6 +283,10 @@ export function renderRosterCard(state) {
   const mt = getMyTeam(state);
   const pay = getTeamPayroll(state, mt);
   const { role, mpg } = getPlayerRoleAndMinutes(state);
+  const userInj = isPlayerInjured(state.player) ? state.player.injury : null;
+  const userSitting = isUserSittingOut(state);
+  const aiRotationSlots = userSitting ? 10 : 9;
+  let healthySlot = 0;
 
   return `
     <div class="card">
@@ -278,23 +304,32 @@ export function renderRosterCard(state) {
       <div class="item-list">
         <div class="row-item highlight">
           <div class="row-info">
-            <div class="row-title">${escapeHtml(state.player.name)} <span class="pill sm lime">YOU</span></div>
-            <div class="row-desc">${state.player.pos} • Age ${state.player.age} • ${role} (${mpg} MPG) • $${fmt(state.player.contract.annual)}/yr</div>
+            <div class="row-title">
+              ${escapeHtml(state.player.name)}
+              <span class="pill sm lime">YOU</span>
+              ${userInj ? renderInjuryBadge(userInj, true) : ''}
+            </div>
+            <div class="row-desc">${state.player.pos} • Age ${state.player.age} • ${userSitting ? `DNP – ${escapeHtml(userInj.name)}` : `${role} (${mpg} MPG)`} • $${fmt(state.player.contract.annual)}/yr</div>
           </div>
           <span class="ovr-chip">${getPlayerOVR(state)}</span>
         </div>
-        ${mt.roster.map((p, idx) => `
-          <div class="row-item ${idx >= 9 ? 'dim' : ''}">
+        ${mt.roster.map((p) => {
+          const injured = isPlayerInjured(p);
+          const slot = injured ? 99 : healthySlot++;
+          const tag = injured ? '' : `<span class="pill sm">${slot < 5 ? 'START' : (slot < aiRotationSlots ? 'BENCH' : 'RES')}</span>`;
+          return `
+          <div class="row-item ${injured || slot >= aiRotationSlots ? 'dim' : ''}">
             <div class="row-info">
               <div class="row-title">
-                ${idx < 5 ? `<span style="color:var(--gold);display:inline-flex">${icon('starFill', 11)}</span>` : ''}
+                ${!injured && slot < 5 ? `<span style="color:var(--gold);display:inline-flex">${icon('starFill', 11)}</span>` : ''}
                 ${escapeHtml(p.name)}
-                <span class="pill sm">${idx < 5 ? 'START' : (idx < 9 ? 'BENCH' : 'RES')}</span>
+                ${injured ? renderInjuryBadge(p.injury, true) : tag}
               </div>
-              <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr${p.gp > 0 ? ` • ${(p.pts / p.gp).toFixed(1)} PPG` : ''}</div>
+              <div class="row-desc">${p.pos} • Age ${p.age} • $${fmt(p.salary)}/yr${injured ? ` • ${escapeHtml(p.injury.name)}` : (p.gp > 0 ? ` • ${(p.pts / p.gp).toFixed(1)} PPG` : '')}</div>
             </div>
             <span style="display:flex;gap:4px"><span class="ovr-chip">${p.ovr}</span><span class="pot-chip">${p.pot}P</span></span>
-          </div>`).join('')}
+          </div>`;
+        }).join('')}
       </div>
     </div>`;
 }
@@ -405,6 +440,11 @@ export function renderRotationTacticsView(state) {
 }
 
 export function renderStaffCard(state) {
+  const med = getMedicalStaffBenefits(state.staff?.medical || 1);
+  const medDesc = med.level > 1
+    ? `Lowers injury risk (-${Math.round(med.riskReduction * 100)}%) & speeds recovery (-${Math.round(med.recoverySpeedup * 100)}%), +5% TP`
+    : 'Upgrading lowers injury risk (up to -25%) & speeds recovery (10–25%)';
+
   return hasFullControl(state)
     ? `<div class="card">
         <div class="card-header"><span class="card-title">${icon('building', 13)} Ownership & Franchise Staff</span><span class="pill sm green">Max Lv.${MAX_STAFF_LEVEL}</span></div>
@@ -412,7 +452,7 @@ export function renderStaffCard(state) {
           ${[
             { k: 'coach', n: 'Head Coach & Tactics', d: 'Boosts Team OVR & Playoff tactics' },
             { k: 'analytics', n: 'Player Dev & Analytics', d: '+8% Training XP earned per game' },
-            { k: 'medical', n: 'Performance & Bio-Lab', d: '+5% Training XP & consistency' }
+            { k: 'medical', n: 'Performance & Bio-Lab', d: medDesc }
           ].map((st) => {
             const lvl = state.staff[st.k] || 1;
             const maxed = lvl >= MAX_STAFF_LEVEL;
@@ -437,13 +477,103 @@ export function renderStaffCard(state) {
       </div>`;
 }
 
+export function renderInjuryReportView(state) {
+  const report = getLeagueInjuryReport(state, getPlayerOVR(state));
+  const myTeam = getMyTeam(state);
+  const myInjuries = report.filter((r) => r.isMyTeam);
+  const otherInjuries = report.filter((r) => !r.isMyTeam);
+  const med = getMedicalStaffBenefits(state.staff?.medical || 1);
+
+  const summaryCard = `
+    <div class="card hero-card" id="league-injury-summary">
+      <div class="card-header">
+        <span class="card-title" style="color:var(--red)">${icon('medicalCross', 13)} League Injury Report</span>
+        <span class="pill sm ${report.length > 0 ? 'red' : 'green'}">${report.length} Out League-Wide</span>
+      </div>
+      <div class="fitness-grid-4" style="margin-top:0;border-top:none;padding-top:0;grid-template-columns:repeat(3,1fr)">
+        <div class="fitness-metric center">
+          <span class="fm-label">LEAGUE OUT</span>
+          <span class="fm-val" style="color:${report.length > 0 ? 'var(--red)' : 'var(--green)'}">${report.length}</span>
+        </div>
+        <div class="fitness-metric center">
+          <span class="fm-label">${escapeHtml(myTeam.id)} OUT</span>
+          <span class="fm-val" style="color:${myInjuries.length > 0 ? 'var(--amber)' : 'var(--green)'}">${myInjuries.length}</span>
+        </div>
+        <div class="fitness-metric center">
+          <span class="fm-label">BIO-LAB</span>
+          <span class="fm-val sky">Lv.${med.level}/${MAX_STAFF_LEVEL}</span>
+        </div>
+      </div>
+      <div style="margin-top:10px;padding-top:10px;border-top:0.5px solid var(--hairline);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="font-size:11.5px;color:var(--muted)">
+          ${med.level > 1
+            ? `Bio-Lab Bonus: <b style="color:var(--green)">-${Math.round(med.riskReduction * 100)}% Risk</b> • <b style="color:var(--sky)">-${Math.round(med.recoverySpeedup * 100)}% Recovery</b>`
+            : 'Bio-Lab Lv.1 Baseline • Upgrade Staff to lower injury risk & recovery time'}
+        </span>
+        <span style="font-size:11px;color:var(--muted);font-weight:700">Season Total: ${state.seasonInjuriesCount || 0}</span>
+      </div>
+    </div>`;
+
+  const myRoomCard = `
+    <div class="card" id="my-team-injury-card">
+      <div class="card-header">
+        <span class="card-title">${escapeHtml(myTeam.city)} ${escapeHtml(myTeam.name)} Medical Room</span>
+        <span class="pill sm ${myInjuries.length > 0 ? 'red' : 'green'}">${myInjuries.length === 0 ? 'Full Health' : `${myInjuries.length} Injured`}</span>
+      </div>
+      ${myInjuries.length === 0
+        ? `<div style="font-size:12.5px;color:var(--muted)">All ${myTeam.roster.length + 1} players on ${escapeHtml(myTeam.name)} are cleared and available.</div>`
+        : `<div class="item-list">
+            ${myInjuries.map((entry) => `
+              <div class="row-item ${entry.isUser ? 'highlight' : ''}">
+                <div class="row-info">
+                  <div class="row-title">
+                    ${escapeHtml(entry.name)}
+                    ${entry.isUser ? '<span class="pill sm lime">YOU</span>' : ''}
+                    ${renderInjuryBadge(entry.injury, true)}
+                  </div>
+                  <div class="row-desc">${entry.pos} • Age ${entry.age} • ${escapeHtml(entry.injury.name)} (${escapeHtml(entry.injury.tierLabel)})</div>
+                </div>
+                <span class="ovr-chip">${entry.ovr}</span>
+              </div>`).join('')}
+          </div>`}
+    </div>`;
+
+  const leagueListCard = `
+    <div class="card" id="league-injury-list-card">
+      <div class="card-header">
+        <span class="card-title">Around the NBA (${otherInjuries.length})</span>
+        <span class="pill sm">Tap Team</span>
+      </div>
+      ${otherInjuries.length === 0
+        ? `<div style="font-size:12.5px;color:var(--muted)">No opposing players are currently on the NBA injury list. Sim games to track league health.</div>`
+        : `<div class="item-list">
+            ${otherInjuries.map((entry) => `
+              <button type="button" class="row-item clickable" style="width:100%;text-align:left;cursor:pointer" data-action="inspect-team" data-team-id="${escapeHtml(entry.teamId)}">
+                <div class="row-info">
+                  <div class="row-title">
+                    <span class="pill sm">${escapeHtml(entry.teamId)}</span>
+                    ${escapeHtml(entry.name)}
+                    ${renderInjuryBadge(entry.injury, true)}
+                  </div>
+                  <div class="row-desc">${entry.pos} • Age ${entry.age} • ${escapeHtml(entry.injury.name)} (${escapeHtml(entry.injury.tierLabel)})</div>
+                </div>
+                <span class="ovr-chip">${entry.ovr}</span>
+              </button>`).join('')}
+          </div>`}
+    </div>`;
+
+  return summaryCard + myRoomCard + leagueListCard;
+}
+
 export function renderLeagueView(state, ui) {
+  const injCount = getLeagueInjuryReport(state, getPlayerOVR(state)).length;
   const subBar = `
-    <div class="subtabs">
+    <div class="subtabs subtabs-5">
       <button type="button" class="subtab-btn ${ui.leagueSub === 'standings' ? 'active' : ''}" data-action="set-league-sub" data-sub="standings">Standings</button>
       <button type="button" class="subtab-btn ${ui.leagueSub === 'roster' ? 'active' : ''}" data-action="set-league-sub" data-sub="roster">Roster</button>
-      <button type="button" class="subtab-btn ${ui.leagueSub === 'leaders' ? 'active' : ''}" data-action="set-league-sub" data-sub="leaders">MVP Race</button>
-      <button type="button" class="subtab-btn ${ui.leagueSub === 'frontoffice' ? 'active' : ''}" data-action="set-league-sub" data-sub="frontoffice">Front Office</button>
+      <button type="button" class="subtab-btn ${ui.leagueSub === 'injuries' ? 'active' : ''}" id="sub-league-injuries" data-action="set-league-sub" data-sub="injuries">Injuries${injCount > 0 ? ` (${injCount})` : ''}</button>
+      <button type="button" class="subtab-btn ${ui.leagueSub === 'leaders' ? 'active' : ''}" data-action="set-league-sub" data-sub="leaders">MVP</button>
+      <button type="button" class="subtab-btn ${ui.leagueSub === 'frontoffice' ? 'active' : ''}" data-action="set-league-sub" data-sub="frontoffice">Office</button>
     </div>`;
 
   let body = '';
@@ -512,6 +642,8 @@ export function renderLeagueView(state, ui) {
       ${renderRivalriesCard(state, true)}`;
   } else if (ui.leagueSub === 'roster') {
     body = renderRosterCard(state);
+  } else if (ui.leagueSub === 'injuries') {
+    body = renderInjuryReportView(state);
   } else if (ui.leagueSub === 'leaders') {
     const top = getAllMVPCandidates(state).slice(0, 12);
     body = `

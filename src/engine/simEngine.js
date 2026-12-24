@@ -17,9 +17,20 @@ import {
   RIVALRY_FANS_MULT,
   RIVALRY_DEMAND_BOOST
 } from './chemistryRivalry.js';
+import {
+  isPlayerInjured,
+  isUserSittingOut,
+  isUserPlayingThrough,
+  PLAY_THROUGH_OVR_PENALTY
+} from './injuryEngine.js';
 
 export function getPlayerOVR(state) {
   return calcPlayerOVR(state.player.attrs, state.player.pos);
+}
+
+export function getEffectiveUserOVR(state) {
+  const base = getPlayerOVR(state);
+  return isUserPlayingThrough(state) ? Math.max(55, base - PLAY_THROUGH_OVR_PENALTY) : base;
 }
 
 export function getPlayerAttrCaps(state) {
@@ -47,9 +58,11 @@ export function getPlayerRoleAndMinutes(state) {
   const ovr = getPlayerOVR(state);
   const team = getMyTeam(state);
   const bestAtPos = team.roster
-    .filter((p) => p.pos === state.player.pos)
+    .filter((p) => p.pos === state.player.pos && !isPlayerInjured(p))
     .reduce((m, p) => Math.max(m, p.ovr), 74);
-  const teamBest = team.roster.reduce((m, p) => Math.max(m, p.ovr), 76);
+  const teamBest = team.roster
+    .filter((p) => !isPlayerInjured(p))
+    .reduce((m, p) => Math.max(m, p.ovr), 76);
 
   if (ovr >= Math.max(85, teamBest)) return { role: 'FRANCHISE STAR', mpg: 37 };
   if (ovr >= bestAtPos - 1 || ovr >= 80) return { role: 'STARTER', mpg: 33 };
@@ -58,9 +71,11 @@ export function getPlayerRoleAndMinutes(state) {
 }
 
 export function getTeamOVR(state, team) {
-  const ovrs = team.roster.map((p) => p.ovr);
-  if (team.id === state.player.teamId) {
-    ovrs.push(getPlayerOVR(state));
+  const healthyRoster = team.roster.filter((p) => !isPlayerInjured(p));
+  const activePool = healthyRoster.length >= 5 ? healthyRoster : team.roster;
+  const ovrs = activePool.map((p) => p.ovr);
+  if (team.id === state.player.teamId && !isUserSittingOut(state)) {
+    ovrs.push(getEffectiveUserOVR(state));
   }
   ovrs.sort((a, b) => b - a);
   const top = ovrs.slice(0, 9);
@@ -169,18 +184,31 @@ export function getStaffCost(state, key) {
 }
 
 /**
- * ROTATION ROOT-CAUSE FIX (INVARIANT 2.1):
- * Always places the user player into the active 10-man rotation FIRST
- * before filling the remaining 9 roster spots with top AI teammates.
- * Works identically across NBA regular season, All-Star, Play-In, Playoffs, and FIBA.
+ * ROTATION GUARANTEE & INJURY SAFETY (INVARIANT 2.1):
+ * - Excludes injured AI players (DNP - Injured) so healthy 11th-13th bench players step up.
+ * - Whenever includeUser === true and the user is healthy (or playing through pain), the user
+ *   is ALWAYS placed into the active 10-man rotation FIRST before filling the remaining 9 spots.
+ * - Whenever the user is sitting out injured, fields the top 10 healthy AI teammates cleanly.
  */
 export function buildRotation(roster, includeUser, userMpg, player, userOvr) {
-  const aiSorted = (roster || [])
-    .filter((p) => p && !p.isUser && p.id !== 'USER')
+  const allAi = (roster || []).filter((p) => p && !p.isUser && p.id !== 'USER');
+  let aiSorted = allAi
+    .filter((p) => !isPlayerInjured(p))
     .map((p) => ({ ...p, isUser: false }))
     .sort((a, b) => b.ovr - a.ovr);
 
-  if (includeUser && player) {
+  // Safety fallback if a team somehow drops below 8 healthy players
+  if (aiSorted.length < 8) {
+    const injuredBackups = allAi
+      .filter((p) => isPlayerInjured(p))
+      .map((p) => ({ ...p, isUser: false }))
+      .sort((a, b) => ((a.injury?.gamesLeft || 99) - (b.injury?.gamesLeft || 99)) || (b.ovr - a.ovr));
+    aiSorted = aiSorted.concat(injuredBackups.slice(0, 8 - aiSorted.length));
+  }
+
+  const userOut = !!(player && player.injury && player.injury.gamesLeft > 0 && !player.injury.playingThrough);
+
+  if (includeUser && player && !userOut) {
     const userEntry = {
       id: 'USER',
       name: player.name,
@@ -304,25 +332,56 @@ function randNormal() {
 
 /**
  * Generates a full 10-man detailed box score using a shared team possession/scoring budget
- * with real Team Chemistry (FG%, assist conversion, turnovers, 4Q clutch) and Franchise Rivalry hooks.
+ * with real Team Chemistry, Franchise Rivalry, and NBA Injury DNP / Play-Through-Pain handling.
  */
 export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {}) {
   const isFiba = !!meta.isFiba;
   const isAllStar = !!meta.isAllStar;
   const isPlayoff = !!meta.isPlayoff;
   const totalMin = isFiba ? 200 : 240;
-  const userOvr = getPlayerOVR(state);
+  const baseUserOvr = getPlayerOVR(state);
+  const userSittingOut = !isFiba && !isAllStar && isUserSittingOut(state);
+  const userPlayingHurt = !isFiba && !isAllStar && isUserPlayingThrough(state);
+  const effUserOvr = userPlayingHurt ? Math.max(55, baseUserOvr - PLAY_THROUGH_OVR_PENALTY) : baseUserOvr;
   const { mpg } = getPlayerRoleAndMinutes(state);
   const bFx = getAllBadgeEffects(state.player.attrs);
   const chem = (!isFiba && !isAllStar) ? getChemistryProfile(state.chemistry) : null;
   const rivalry = (!isFiba && !isAllStar) ? getActiveRivalry(state, teamA.id, teamB.id) : null;
 
+  const collectDnp = (roster, isUserTeam) => {
+    const list = [];
+    if (isUserTeam && userSittingOut && state.player.injury) {
+      list.push({
+        name: state.player.name,
+        pos: state.player.pos,
+        injuryName: state.player.injury.name,
+        gamesLeft: state.player.injury.gamesLeft,
+        isUser: true
+      });
+    }
+    if (!isFiba && !isAllStar) {
+      (roster || []).forEach((p) => {
+        if (isPlayerInjured(p)) {
+          list.push({
+            name: p.name,
+            pos: p.pos,
+            injuryName: p.injury.name,
+            gamesLeft: p.injury.gamesLeft,
+            isUser: false
+          });
+        }
+      });
+    }
+    return list;
+  };
+
   const simSide = (roster, isUserSide, teamStrength, oppStrength) => {
     let uMpg = mpg;
     if (isFiba) uMpg = Math.min(34, Math.max(16, Math.round(mpg * 0.88)));
     if (isAllStar) uMpg = meta.userStarter ? 28 : 22;
+    if (userPlayingHurt) uMpg = Math.max(14, uMpg - 3);
 
-    const rot = buildRotation(roster, isUserSide, uMpg, state.player, userOvr);
+    const rot = buildRotation(roster, isUserSide && !userSittingOut, uMpg, state.player, effUserOvr);
     const mins = allocateMinutes(rot, totalMin, uMpg, isFiba);
 
     const sideChem = (isUserSide && chem) ? chem : null;
@@ -347,7 +406,7 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
       const min = mins[idx] || 6;
       const mFac = min / (isFiba ? 30 : 36);
       const basePower = p.isUser
-        ? Math.max(4.0, ((userOvr - 66) * 0.88 + (a.shooting + a.finishing - 140) * 0.10 + Math.min(3.2, bFx.ppg * 0.45)) * poDefFactor)
+        ? Math.max(4.0, ((effUserOvr - 66) * 0.88 + (a.shooting + a.finishing - 140) * 0.10 + Math.min(3.2, bFx.ppg * 0.45)) * poDefFactor)
         : Math.max(3.5, (p.ovr - 66) * 0.90);
       return Math.max(0.4, basePower * mFac * (0.72 + Math.random() * 0.56));
     });
@@ -363,9 +422,10 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
       let tpProb, twoProb, threeShare, reb, ast, stl, blk, tov;
 
       if (p.isUser) {
-        const fgBase = Math.min(0.64, Math.max(0.36, 0.42 + (a.shooting * 0.45 + a.finishing * 0.55 - 66) * 0.0038 + bFx.fgPct * 0.70 + fgChemMod));
-        tpProb = Math.min(0.50, Math.max(0.22, 0.29 + (a.shooting - 66) * 0.0044 + bFx.fgPct * 0.38 + fgChemMod * 0.85));
-        twoProb = Math.min(0.69, Math.max(0.38, fgBase + 0.06));
+        const painFgMod = userPlayingHurt ? -0.028 : 0;
+        const fgBase = Math.min(0.64, Math.max(0.35, 0.42 + (a.shooting * 0.45 + a.finishing * 0.55 - 66) * 0.0038 + bFx.fgPct * 0.70 + fgChemMod + painFgMod));
+        tpProb = Math.min(0.50, Math.max(0.22, 0.29 + (a.shooting - 66) * 0.0044 + bFx.fgPct * 0.38 + fgChemMod * 0.85 + painFgMod));
+        twoProb = Math.min(0.69, Math.max(0.37, fgBase + 0.06));
         threeShare = a.shooting >= 84 ? 0.39 : (a.shooting >= 74 ? 0.27 : 0.11);
 
         const rawReb = isBig
@@ -414,7 +474,8 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
       const pts = tpm * 3 + twoM * 2 + ftm;
 
       if (p.isUser) {
-        tov = Math.max(0, Math.round((1.1 + fga * 0.07 + ast * 0.17 - (a.playmaking - 68) * 0.025 + bFx.tov + tovChemMod) + (Math.random() * 1.2 - 0.6)));
+        const painTov = userPlayingHurt ? 0.45 : 0;
+        tov = Math.max(0, Math.round((1.1 + fga * 0.07 + ast * 0.17 - (a.playmaking - 68) * 0.025 + bFx.tov + tovChemMod + painTov) + (Math.random() * 1.2 - 0.6)));
       } else {
         tov = Math.max(0, Math.round((0.7 + ast * 0.19 + fga * 0.055 + tovChemMod * 0.55) + (Math.random() * 1.1 - 0.55)));
       }
@@ -440,7 +501,7 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
   const sideA = simSide(teamA.roster, userSide === 'A', rA, rB);
   const sideB = simSide(teamB.roster, userSide === 'B', rB, rA);
 
-  // 4th-quarter Chemistry Clutch Modifier in close games (<= 8 pts) or Playoff/Play-In games
+  // 4th-quarter Chemistry Clutch Modifier in close games (<= 6 pts regular / <= 8 pts playoffs)
   let q4BonusA = 0;
   let q4BonusB = 0;
   const creditClutchBucket = (sideObj, preferUser = false) => {
@@ -460,7 +521,7 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
       const oppObj = userSide === 'A' ? sideB : sideA;
       if (chem.clutchMod > 0) {
         if (Math.random() < Math.min(0.62, chem.clutchMod * 0.24)) {
-          creditClutchBucket(userObj, Math.random() < 0.55);
+          creditClutchBucket(userObj, !userSittingOut && Math.random() < 0.55);
           if (userSide === 'A') q4BonusA += 2;
           else q4BonusB += 2;
         }
@@ -509,32 +570,38 @@ export function simulateDetailedBoxScore(state, teamA, teamB, userSide, meta = {
     rivalryIntensity: rivalry ? rivalry.intensity : 0,
     ticketDemandBoost: rivalry ? (rivalry.ticketDemandBoost || RIVALRY_DEMAND_BOOST) : 0,
     userSide: userSide || null,
+    userDnp: !!userSittingOut,
+    userPlayingHurt: !!userPlayingHurt,
     a: {
       id: teamA.id,
       name: teamA.fullName || `${teamA.city} ${teamA.name}`,
       score: sideA.totalPts,
       q: splitQuarters(sideA.totalPts, q4BonusA),
-      lines: sideA.lines
+      lines: sideA.lines,
+      dnp: collectDnp(teamA.roster, userSide === 'A')
     },
     b: {
       id: teamB.id,
       name: teamB.fullName || `${teamB.city} ${teamB.name}`,
       score: sideB.totalPts,
       q: splitQuarters(sideB.totalPts, q4BonusB),
-      lines: sideB.lines
+      lines: sideB.lines,
+      dnp: collectDnp(teamB.roster, userSide === 'B')
     }
   };
 }
 
 /**
- * Ultra-fast AI-vs-AI stat tracking (top 4 rotation scorers per team)
- * so +1G / +5G / +15G / Season execute in milliseconds.
+ * Ultra-fast AI-vs-AI stat tracking (top 4 healthy rotation scorers per team)
+ * so +1G / +5G / +15G / Season execute in milliseconds while excluding injured players.
  */
 export function fastSimAIStats(team) {
-  const limit = Math.min(4, team.roster.length);
+  const healthy = team.roster.filter((p) => !isPlayerInjured(p));
+  const pool = healthy.length > 0 ? healthy : team.roster;
+  const limit = Math.min(4, pool.length);
   const usages = [1.0, 0.80, 0.64, 0.52];
   for (let idx = 0; idx < limit; idx++) {
-    const p = team.roster[idx];
+    const p = pool[idx];
     const usage = usages[idx];
     const pts = Math.max(5, Math.round(((p.ovr - 62) * 0.90 * usage) + (Math.random() * 10 - 5)));
     const reb = (p.pos === 'C' || p.pos === 'PF')
@@ -781,11 +848,30 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
   const mySide = box.userSide === 'A' ? box.a : box.b;
   const oppSide = box.userSide === 'A' ? box.b : box.a;
   const uLine = mySide.lines.find((l) => l.isUser);
-  if (!uLine) return null;
-
   const won = mySide.score > oppSide.score;
   const isRegularNba = !box.isPlayoff && !box.isPlayIn && !box.isAllStar && !box.isFiba;
   const isOfficialNba = !box.isFiba && !box.isAllStar;
+  const mult = box.isFiba ? 1.35 : (box.isPlayoff ? 1.35 : (box.isPlayIn ? 1.25 : (box.isAllStar ? 1.45 : 1.0)));
+
+  // User sat out (DNP - Injured): never increment GP or touch uLine; still process guaranteed salary, team H2H, chemistry, & sponsors
+  if (!uLine) {
+    if (box.userDnp && isOfficialNba) {
+      state.cash += Math.floor(getNetPayPerGame(state) * mult);
+      if (state.duoWorkoutCooldown > 0) {
+        state.duoWorkoutCooldown = Math.max(0, state.duoWorkoutCooldown - 1);
+      }
+      const isRivalry = !!box.isRivalry || !!getActiveRivalry(state, mySide.id, oppSide.id);
+      recordRivalryGameResult(
+        state,
+        won ? mySide.id : oppSide.id,
+        won ? oppSide.id : mySide.id,
+        box.isPlayoff || box.isPlayIn
+      );
+      applyPostGameChemistry(state, won, null, oppSide.id, isRivalry);
+      tickSponsorsPerGame(state, null, { addNews, toast });
+    }
+    return null;
+  }
 
   if (isRegularNba) {
     p.seasonStats.gp++;
@@ -811,7 +897,6 @@ export function recordUserFromBox(state, box, addNews, toast = null) {
 
   // Earnings, Fans & Training XP
   const bFx = getAllBadgeEffects(p.attrs);
-  const mult = box.isFiba ? 1.35 : (box.isPlayoff ? 1.35 : (box.isPlayIn ? 1.25 : (box.isAllStar ? 1.45 : 1.0)));
 
   if (!box.isFiba && !box.isAllStar) {
     state.cash += Math.floor(getNetPayPerGame(state) * mult);

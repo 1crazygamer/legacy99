@@ -20,6 +20,7 @@ import {
 } from './engine/storage.js';
 import {
   getPlayerOVR,
+  getEffectiveUserOVR,
   getPlayerAttrCap,
   getMyTeam,
   getPlayerRoleAndMinutes,
@@ -33,6 +34,7 @@ import {
 import {
   createInitialState,
   simGames,
+  simUntilHealthy,
   simAllStarGame,
   resumeFromAllStar,
   simPlayInStep,
@@ -49,6 +51,12 @@ import {
   getDuoWorkoutCost,
   runDuoWorkout
 } from './engine/tradeEngine.js';
+import {
+  isPlayerInjured,
+  isUserSittingOut,
+  isUserPlayingThrough,
+  setUserInjuryMode
+} from './engine/injuryEngine.js';
 import { createPlayerCreator } from './ui/creator.js';
 import {
   renderCareerView,
@@ -60,7 +68,8 @@ import {
   renderDuoWorkoutCard,
   renderTradeMachineCard,
   renderStaffCard,
-  renderRotationTacticsView
+  renderRotationTacticsView,
+  renderInjuryReportView
 } from './ui/leagueView.js';
 import { renderBusinessView, renderLegacyView } from './ui/brandDealsView.js';
 import {
@@ -81,7 +90,7 @@ import {
   openImportModal,
   openNewCareerModal,
   openOfflineEarningsModal
-} from './ui/modals.js?v=46';
+} from './ui/modals.js?v=471';
 import { getTeamTheme } from './ui/icons.js';
 
 let state = null;
@@ -180,18 +189,28 @@ function toggleNavDrawer() {
 
 function updateHUD() {
   if (!state) return;
-  const ovr = getPlayerOVR(state);
+  const baseOvr = getPlayerOVR(state);
+  const effOvr = getEffectiveUserOVR(state);
   const mt = getMyTeam(state);
   const c = getCountry(state.player.nat);
   const { role } = getPlayerRoleAndMinutes(state);
   const isFibaActive = state.phase === 'offseason' && state.offseason && state.offseason.step === 'fiba_play';
+  const inj = isPlayerInjured(state.player) ? state.player.injury : null;
+  const sitting = isUserSittingOut(state);
+  const playingHurt = isUserPlayingThrough(state);
 
   applyTeamAmbientTheme(mt.id, isFibaActive);
 
-  document.getElementById('hud-ovr').textContent = ovr;
+  const hudOvrEl = document.getElementById('hud-ovr');
+  hudOvrEl.textContent = effOvr;
+  hudOvrEl.classList.toggle('injured-ovr', !!inj);
   document.getElementById('hud-name').textContent = `${state.player.name} #${state.player.jersey} ${c.flag}`;
   document.getElementById('hud-sub').textContent = `${state.seasonYear - 1}-${String(state.seasonYear).slice(2)} • ${mt.id} (${mt.w}-${mt.l}) • ${state.player.pos} • Age ${state.player.age}`;
-  document.getElementById('hud-role').textContent = role;
+  const hudRoleEl = document.getElementById('hud-role');
+  hudRoleEl.textContent = sitting
+    ? `OUT ${inj.gamesLeft}G`
+    : (playingHurt ? `PAIN -5 (${inj.gamesLeft}G)` : role);
+  hudRoleEl.classList.toggle('injured-role', !!inj);
   document.getElementById('hud-cash').textContent = '$' + fmt(state.cash);
   document.getElementById('hud-fans').textContent = fmt(state.fans);
   document.getElementById('hud-tp').textContent = fmt(state.tp) + ' TP';
@@ -200,9 +219,9 @@ function updateHUD() {
     const cost = getAttrCost(state, m.k);
     return !cost.capped && state.tp >= cost.tp && state.cash >= cost.cash;
   });
-  const canDuo = (state.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => state.cash >= getDuoWorkoutCost(p));
+  const canDuo = !inj && (state.duoWorkoutCooldown || 0) === 0 && mt.roster.some((p) => !isPlayerInjured(p) && state.cash >= getDuoWorkoutCost(p));
   const hasSponsorOffer = (state.sponsorOffers || []).length > 0;
-  const canUnlockBrand = !state.brand.unlocked && ovr >= 80 && state.fans >= 150000 && state.cash >= 250000;
+  const canUnlockBrand = !state.brand.unlocked && baseOvr >= 80 && state.fans >= 150000 && state.cash >= 250000;
   const canDrop =
     state.brand.unlocked &&
     !state.brand.activeDrop &&
@@ -214,7 +233,7 @@ function updateHUD() {
   if (dotCareer) {
     dotCareer.classList.toggle(
       'show',
-      !!state.pendingDilemma || canUpgrade || state.phase === 'allstar' || state.phase === 'playin' || state.phase === 'offseason'
+      !!state.pendingDilemma || !!inj || canUpgrade || state.phase === 'allstar' || state.phase === 'playin' || state.phase === 'offseason'
     );
   }
   const dotLeague = document.getElementById('dot-league');
@@ -233,6 +252,7 @@ function renderNestedView(routeId) {
     case 'player-logs': return renderBoxLogsCard(state);
     case 'player-duo': return renderDuoWorkoutCard(state, ui);
     case 'fo-rotation': return renderRotationTacticsView(state);
+    case 'fo-injuries': return renderInjuryReportView(state);
     case 'fo-trade': return renderTradeMachineCard(state, ui);
     case 'fo-staff': return renderStaffCard(state);
     case 'sys-settings': return renderSystemSettingsView(state);
@@ -415,6 +435,18 @@ function handleAction(btn) {
       simGames(state, Number(btn.dataset.count) || 1, hooks);
       commitAndRender();
       break;
+
+    case 'sim-until-healthy':
+      simUntilHealthy(state, hooks);
+      commitAndRender();
+      break;
+
+    case 'set-injury-mode': {
+      const res = setUserInjuryMode(state, btn.dataset.mode || 'rest');
+      toast(res.message);
+      if (res.ok) commitAndRender();
+      break;
+    }
 
     case 'sim-allstar':
       simAllStarGame(state, hooks);
